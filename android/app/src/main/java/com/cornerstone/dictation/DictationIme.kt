@@ -83,6 +83,8 @@ class DictationIme : InputMethodService() {
             textSize = 17f; typeface = Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER
             contentDescription = "Dictate"
             setOnTouchListener { v, e -> onMicTouch(v, e) }
+            // Touches are consumed above; this is what TalkBack and switch access activate.
+            setOnClickListener { when (state) { State.IDLE -> start(); State.RECORDING -> finish(); State.WORKING -> cancel() } }
         }
         val holder = FrameLayout(this)
         holder.addView(mic, FrameLayout.LayoutParams(dp(180), dp(96), Gravity.CENTER))
