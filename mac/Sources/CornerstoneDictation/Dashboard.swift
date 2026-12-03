@@ -86,12 +86,14 @@ struct HomePage: View {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack { Text("Last 30 days").font(.headline); Spacer(); Text("\(stats.wpm) words a minute · \(stats.dictations) dictations").foregroundStyle(.secondary).font(.callout) }
                     Chart(Array(stats.days.enumerated()), id: \.offset) { i, words in
-                        BarMark(x: .value("Day", i - 29), y: .value("Words", words), width: .ratio(0.7))
+                        BarMark(x: .value("Day", String(i)), y: .value("Words", words))
                             .foregroundStyle(LinearGradient(colors: [.accentColor, .accentColor.opacity(0.45)], startPoint: .top, endPoint: .bottom))
                             .cornerRadius(3)
                     }
-                    .chartXAxis { AxisMarks(values: [-29, -21, -14, -7, 0]) { v in AxisValueLabel { Text(v.as(Int.self) == 0 ? "today" : "\(-(v.as(Int.self) ?? 0))d") } } }
+                    .chartXScale(domain: (0..<30).map(String.init))
+                    .chartXAxis(.hidden)
                     .frame(height: 150)
+                    HStack { Text("30 days ago"); Spacer(); Text("today") }.font(.caption).foregroundStyle(.secondary)
                 }
             }
             if !stats.apps.isEmpty {
