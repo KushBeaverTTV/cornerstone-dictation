@@ -142,7 +142,9 @@ class BubbleService : AccessibilityService() {
     override fun onInterrupt() {}
 
     override fun onUnbind(intent: Intent?): Boolean {
-        cancel(); hide()
+        // A take recorded but not yet typed stays on disk for the next time the mic is on.
+        if (state == State.RECORDING) finishQuietly()
+        cancel(discard = false); hide()
         return super.onUnbind(intent)
     }
 
@@ -251,6 +253,13 @@ class BubbleService : AccessibilityService() {
         process(pcm, app, session)
     }
 
+    /** The service is going away mid-recording: keep what was said so it can be sent later. */
+    private fun finishQuietly() {
+        val pcm = recorder?.stop() ?: return
+        recorder = null
+        if (pcm.size >= Recorder.RATE * 2 * 0.4) store.savePending(pcm, targetApp)
+    }
+
     /** Sends the take that could not be sent earlier. It goes to the field in focus now. */
     private fun retry() {
         val (pcm, app) = store.loadPending() ?: return
@@ -305,9 +314,10 @@ class BubbleService : AccessibilityService() {
         return t.substring(maxOf(0, at - 1000), at) to t.substring(at, minOf(t.length, at + 250))
     }
 
-    private fun cancel() {
+    /** Drops the take in hand. [discard] also drops its kept audio; turning the service off does not. */
+    private fun cancel(discard: Boolean = true) {
         job++
-        store.clearPending()
+        if (discard) store.clearPending()
         live?.close(); live = null
         recorder?.stop(); recorder = null
         if (state != State.IDLE) { state = State.IDLE; render(); say(null) }
