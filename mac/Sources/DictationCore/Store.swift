@@ -126,20 +126,22 @@ public final class Store {
     private func lines() -> [String] {
         ((try? String(contentsOf: historyFile, encoding: .utf8)) ?? "").split(separator: "\n").map(String.init)
     }
-    private func write(_ lines: [String]) {
-        try? (lines.isEmpty ? "" : lines.joined(separator: "\n") + "\n").write(to: historyFile, atomically: true, encoding: .utf8)
+    @discardableResult private func write(_ lines: [String]) -> Bool {
+        (try? (lines.isEmpty ? "" : lines.joined(separator: "\n") + "\n").write(to: historyFile, atomically: true, encoding: .utf8)) != nil
     }
     private func announce() { DispatchQueue.main.async { NotificationCenter.default.post(name: Store.changed, object: nil) } }
 
-    public func addTake(_ t: Take) {
-        guard keepHistory, let d = try? JSONEncoder().encode(t), let s = String(data: d, encoding: .utf8) else { return }
+    /// true when the take is now in History.
+    @discardableResult public func addTake(_ t: Take) -> Bool {
+        guard keepHistory, let d = try? JSONEncoder().encode(t), let s = String(data: d, encoding: .utf8) else { return false }
         lock.lock()
         var all = lines()
         all.append(s)
         if all.count > Store.maxHistory + 200 { all = Array(all.suffix(Store.maxHistory)) }
-        write(all)
+        let saved = write(all)
         lock.unlock()
         announce()
+        return saved
     }
 
     /// Oldest first. Lines that do not parse are skipped.
