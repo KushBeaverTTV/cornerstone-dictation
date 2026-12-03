@@ -30,7 +30,10 @@ class Live(
     @Volatile var failed = false; private set
 
     fun start() {
-        val request = Request.Builder().url("$base/audio/transcriptions/realtime?model=$model").header("Authorization", "Bearer $key").build()
+        // A key or model with characters a header or URL cannot carry fails the session, not the app.
+        val request = try {
+            Request.Builder().url("$base/audio/transcriptions/realtime?model=$model").header("Authorization", "Bearer $key").build()
+        } catch (e: Exception) { fail(); return }
         socket = CLIENT.newWebSocket(request, object : WebSocketListener() {
             override fun onMessage(webSocket: WebSocket, text: String) {
                 val e = try { JSONObject(text) } catch (ex: Exception) { return }
