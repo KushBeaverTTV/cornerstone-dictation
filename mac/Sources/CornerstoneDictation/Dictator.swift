@@ -28,7 +28,6 @@ import DictationCore
     private var startedAt = Date()
     private var lastVoiceAt = Date()
     private var spoke = false
-    private var targetApp = ""
     private var nearby: (before: String, after: String) = ("", "")
     private var ticker: Timer?
     private var clearMessage: DispatchWorkItem?
@@ -111,8 +110,6 @@ import DictationCore
         guard state == .idle else { return }
         guard !store.apiKey.isEmpty else { say("Add your Mistral key in Settings first."); return }
         guard AVCaptureDevice.authorizationStatus(for: .audio) == .authorized else { askForMic(); say("Allow the microphone, then try again."); return }
-        let front = NSWorkspace.shared.frontmostApplication
-        targetApp = [front?.localizedName, front?.bundleIdentifier].compactMap { $0 }.joined(separator: " ")
         nearby = store.useNearby ? (Typer.aroundCursor() ?? ("", "")) : ("", "")
         partial = ""; spoke = false; seconds = 0; startedAt = Date(); lastVoiceAt = Date()
         say(nil)
@@ -157,18 +154,24 @@ import DictationCore
         let pcm = r.stop()
         let session = live; live = nil
         if store.sounds { NSSound(named: "Pop")?.play() }
-        if Double(pcm.count) >= Double(Live.rate) * 2 * 0.4 { store.savePending(pcm, app: targetApp) }
-        process(pcm, app: targetApp, session: session)
+        // The text goes to the app in front now, so that is the app it is styled for.
+        let app = Self.frontApp
+        if Double(pcm.count) >= Double(Live.rate) * 2 * 0.4 { store.savePending(pcm, app: app) }
+        process(pcm, app: app, session: session)
     }
 
     /// Sends the take that could not be sent earlier, styled for the app in front now.
     func retry() {
         guard state == .idle, let kept = store.loadPending() else { return }
-        let front = NSWorkspace.shared.frontmostApplication
-        let app = [front?.localizedName, front?.bundleIdentifier].compactMap { $0 }.joined(separator: " ")
+        let app = Self.frontApp
         nearby = store.useNearby ? (Typer.aroundCursor() ?? ("", "")) : ("", "")
         say(nil)
         process(kept.pcm, app: app.isEmpty ? kept.app : app, session: nil)
+    }
+
+    private static var frontApp: String {
+        let front = NSWorkspace.shared.frontmostApplication
+        return [front?.localizedName, front?.bundleIdentifier].compactMap { $0 }.joined(separator: " ")
     }
 
     func discard() { store.clearPending(); hasPending = false; say("Discarded") }
