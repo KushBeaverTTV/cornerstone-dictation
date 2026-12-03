@@ -42,7 +42,7 @@ struct MenuContent: View {
     @EnvironmentObject var dictator: Dictator
     var body: some View {
         Text(dictator.state == .recording ? "Listening…" : dictator.state == .working ? "Working…" : dictator.hint)
-        Button(dictator.state == .recording ? "Stop and send" : dictator.hasPending ? "Send the unsent take" : "Start dictating") { dictator.toggle() }
+        Button(dictator.state == .recording ? "Stop and send" : dictator.state == .working ? "Cancel" : dictator.hasPending ? "Send the unsent take" : "Start dictating") { dictator.toggle() }
         if dictator.hasPending && dictator.state == .idle { Button("Discard the unsent take") { dictator.discard() } }
         Divider()
         Button("Copy last dictation") {
