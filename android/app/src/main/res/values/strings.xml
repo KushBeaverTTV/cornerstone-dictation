@@ -1,0 +1,3 @@
+<resources>
+    <string name="bubble_description">Shows a floating mic over text fields. Tap it, talk, tap again, and your words are typed into the field. It only looks at which text field has focus and writes the dictated text into it; nothing on screen is stored or sent anywhere.</string>
+</resources>

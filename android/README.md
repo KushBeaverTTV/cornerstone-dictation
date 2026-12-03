@@ -1,8 +1,10 @@
 # Cornerstone Dictation (phone)
 
-Voice typing for Android in the Cornerstone look: a voice keyboard that records,
-transcribes with Mistral Voxtral, cleans the text up with Mistral, and types it
-into whatever app has the text field. The app itself is the dashboard.
+Voice typing for Android: a floating mic that appears over any app when a text
+field has focus. Tap it, talk, tap again; the take is transcribed with Mistral
+Voxtral, cleaned up with Mistral, and written into that field. You keep your own
+keyboard. The app itself is the dashboard, and both follow the phone's colors
+(wallpaper palette on Android 12+, light or dark mode).
 
 Package `com.cornerstone.dictation`, `minSdk` 24, `targetSdk` 36. Same toolchain
 versions as the HQ and Remote phone apps (AGP 9.2.1, Kotlin 2.3.21, Compose BOM 2026.05.00).
@@ -11,8 +13,11 @@ versions as the HQ and Remote phone apps (AGP 9.2.1, Kotlin 2.3.21, Compose BOM 
 
 1. Settings: paste a Mistral API key, Save, Test. It is kept in the app's private
    storage (backups are off) and only sent to `api.mistral.ai`.
-2. Home: allow the microphone and switch on Cornerstone Dictation in the system keyboard list (this app's own voice keyboard; the separate Cornerstone Keyboard app is not needed).
-3. In any text field switch to Cornerstone Dictation, tap the mic, talk, tap again.
+2. Home: allow the microphone and turn on the floating mic (Accessibility settings,
+   Cornerstone Dictation). On Android 13+ a sideloaded app first needs
+   App info, three-dot menu, "Allow restricted settings".
+3. Tap any text field. The mic appears at the right edge: tap, talk, tap again.
+   Drag it up or down; long-press cancels a take, or opens the app when idle.
 
 | Tab | What it does |
 |---|---|
@@ -26,7 +31,8 @@ versions as the HQ and Remote phone apps (AGP 9.2.1, Kotlin 2.3.21, Compose BOM 
 
 | File | Role |
 |---|---|
-| `DictationIme.kt` | The voice keyboard (`InputMethodService`, plain Views) |
+| `BubbleService.kt` | The floating mic: an `AccessibilityService` that shows an overlay while an editable, non-password field has input focus and writes the text with `ACTION_SET_TEXT` (paste, then clipboard, as fallbacks) |
+| `Theme.kt` | Colors from the phone's palette, shared by the bubble and the dashboard |
 | `Dictation.kt` | `Recorder` (16 kHz mono PCM, 10 minute cap) and `Pipeline` (transcribe, clean, polish, shape, log) |
 | `Mistral.kt` | `/audio/transcriptions`, `/chat/completions`, `/models` over `HttpURLConnection` |
 | `TextRules.kt` | Fillers, corrections, snippets, spoken breaks, style choice, polish sanity check, stats. No Android imports |

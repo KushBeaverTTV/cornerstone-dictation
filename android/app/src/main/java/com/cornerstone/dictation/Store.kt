@@ -24,6 +24,8 @@ class Store(context: Context) {
     var spokenBreaks: Boolean get() = flag("spoken_breaks", true); set(v) = set("spoken_breaks", v)
     var keepHistory: Boolean get() = flag("history", true); set(v) = set("history", v)
     var haptics: Boolean get() = flag("haptics", true); set(v) = set("haptics", v)
+    /** Where the bubble sits, in pixels from the top; -1 until it has been dragged. */
+    var bubbleY: Int get() = prefs.getInt("bubble_y", -1); set(v) = prefs.edit().putInt("bubble_y", v).apply()
     /** true: hold the mic to talk. false: tap to start, tap to stop. */
     var holdToTalk: Boolean get() = flag("hold_to_talk", false); set(v) = set("hold_to_talk", v)
     var vocabulary: String get() = str("vocabulary", DEFAULT_VOCABULARY); set(v) = set("vocabulary", v)
