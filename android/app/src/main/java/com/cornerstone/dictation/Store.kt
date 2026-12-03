@@ -15,7 +15,22 @@ class Store(context: Context) {
     private fun flag(k: String, d: Boolean) = prefs.getBoolean(k, d)
     private fun set(k: String, v: Boolean) = prefs.edit().putBoolean(k, v).apply()
 
-    var apiKey: String get() = str("api_key", ""); set(v) = set("api_key", v.trim())
+    /** Kept encrypted with a key that never leaves the phone's keystore. A key saved by an older build is moved over on first read. */
+    var apiKey: String
+        get() {
+            val old = str("api_key", "")
+            if (old.isNotEmpty()) {
+                val sealed = Secret.seal(old)
+                if (sealed.isNotEmpty()) prefs.edit().remove("api_key").putString("api_key_enc", sealed).apply()
+                return old
+            }
+            return Secret.open(str("api_key_enc", ""))
+        }
+        set(v) {
+            val sealed = if (v.isBlank()) "" else Secret.seal(v.trim())
+            // No keystore, no saved key in the clear: the user is told it did not save.
+            prefs.edit().remove("api_key").putString("api_key_enc", sealed).apply()
+        }
     var sttModel: String get() = str("stt_model", "voxtral-mini-transcribe-3"); set(v) = set("stt_model", v.trim())
     var polishModel: String get() = str("polish_model", "mistral-small-latest"); set(v) = set("polish_model", v.trim())
     var language: String get() = str("language", "en"); set(v) = set("language", v.trim())
