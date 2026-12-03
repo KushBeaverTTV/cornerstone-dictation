@@ -264,7 +264,8 @@ class BubbleService : AccessibilityService() {
     private fun retry() {
         val (pcm, app) = store.loadPending() ?: return
         target = focusedField()
-        process(pcm, app)
+        // Styled for the app it is typed into now, which may not be the one it was recorded in.
+        process(pcm, target?.packageName?.toString() ?: app)
     }
 
     private fun process(pcm: ByteArray, app: String, session: Live? = null) {
