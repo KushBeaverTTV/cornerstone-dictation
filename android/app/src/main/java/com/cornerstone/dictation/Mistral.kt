@@ -35,13 +35,15 @@ class Mistral(private val key: String, private val base: String = "https://api.m
     }
 
     /** Speech to text. [wav] is a complete WAV file. */
-    fun transcribe(wav: ByteArray, model: String, language: String): String {
+    fun transcribe(wav: ByteArray, model: String, language: String, bias: List<String> = emptyList()): String {
         val boundary = "----cornerstone" + System.nanoTime()
         val out = ByteArrayOutputStream()
         fun field(name: String, value: String) =
             out.write("--$boundary\r\nContent-Disposition: form-data; name=\"$name\"\r\n\r\n$value\r\n".toByteArray())
         field("model", model)
         if (language.isNotBlank()) field("language", language.trim())
+        // Names and terms the speech model should spell this way; one field per term.
+        for (term in bias) field("context_bias", term.replace("\r", " ").replace("\n", " "))
         out.write("--$boundary\r\nContent-Disposition: form-data; name=\"file\"; filename=\"take.wav\"\r\nContent-Type: audio/wav\r\n\r\n".toByteArray())
         out.write(wav)
         out.write("\r\n--$boundary--\r\n".toByteArray())

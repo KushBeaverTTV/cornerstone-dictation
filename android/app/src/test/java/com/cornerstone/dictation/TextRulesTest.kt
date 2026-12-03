@@ -66,4 +66,12 @@ class TextRulesTest {
     @Test fun vocabularyTermsSkipCommentsAndDuplicates() {
         assertEquals(listOf("Cornerstone", "Mistral", "Voxtral"), Mistral.vocabularyTerms("# names\nCornerstone, Mistral\nVoxtral, Mistral,"))
     }
+
+    @Test fun biasTermsAreDictionaryThenCorrectionsThenNamesNearTheCursor() {
+        val terms = TextRules.biasTerms("# mine\nCornerstone, Voxtral", "vox troll => Voxtral\ncorner stone => Cornerstone HQ",
+            "Hey Tyrese, did you push to GitHub? The iPhone build is done. Then we ship v2beta.")
+        assertEquals(listOf("Cornerstone", "Voxtral", "Cornerstone HQ", "Tyrese", "GitHub", "iPhone", "v2beta"), terms)
+        assertEquals(2, TextRules.biasTerms("a1, b2, c3", "", "", max = 2).size)
+        assertEquals(emptyList<String>(), TextRules.names("The dog ran. Then it sat. I'm fine."))
+    }
 }

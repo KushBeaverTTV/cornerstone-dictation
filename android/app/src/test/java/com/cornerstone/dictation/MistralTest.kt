@@ -42,11 +42,13 @@ class MistralTest {
 
     @Test fun transcribeUploadsTheWavAsMultipart() {
         val wav = Mistral.wav(ByteArray(3200) { (it % 7).toByte() })
-        assertEquals("hello from the phone", Mistral("good-key", base).transcribe(wav, "voxtral-mini-transcribe-3", "en"))
+        assertEquals("hello from the phone", Mistral("good-key", base).transcribe(wav, "voxtral-mini-transcribe-3", "en", listOf("Voxtral", "Alder Creek")))
         assertTrue(uploadType.startsWith("multipart/form-data; boundary="))
         val sent = String(upload, Charsets.ISO_8859_1)
         assertTrue(sent.contains("name=\"model\"\r\n\r\nvoxtral-mini-transcribe-3\r\n"))
         assertTrue(sent.contains("name=\"language\"\r\n\r\nen\r\n"))
+        assertTrue(sent.contains("name=\"context_bias\"\r\n\r\nVoxtral\r\n"))
+        assertTrue(sent.contains("name=\"context_bias\"\r\n\r\nAlder Creek\r\n"))
         assertTrue(sent.contains(String(wav, Charsets.ISO_8859_1)))
     }
 
