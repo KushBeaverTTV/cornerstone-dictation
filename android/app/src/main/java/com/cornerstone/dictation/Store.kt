@@ -23,6 +23,8 @@ class Store(context: Context) {
     var fillers: Boolean get() = flag("fillers", true); set(v) = set("fillers", v)
     var spokenBreaks: Boolean get() = flag("spoken_breaks", true); set(v) = set("spoken_breaks", v)
     var keepHistory: Boolean get() = flag("history", true); set(v) = set("history", v)
+    /** Read the text around the cursor so names already on screen are spelled the same. Off until the user turns it on. */
+    var useNearby: Boolean get() = flag("use_nearby", false); set(v) = set("use_nearby", v)
     var haptics: Boolean get() = flag("haptics", true); set(v) = set("haptics", v)
     /** Where the bubble sits, in pixels from the top; -1 until it has been dragged. */
     var bubbleY: Int get() = prefs.getInt("bubble_y", -1); set(v) = prefs.edit().putInt("bubble_y", v).apply()

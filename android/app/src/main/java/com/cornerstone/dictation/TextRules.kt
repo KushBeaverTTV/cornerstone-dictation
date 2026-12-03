@@ -47,6 +47,33 @@ object TextRules {
         return replaceWholePhrases(t, pairs)
     }
 
+    /**
+     * Terms for the speech model to spell right: the dictionary, what corrections turn into,
+     * and names already written next to the cursor. At most [max], dictionary first.
+     */
+    fun biasTerms(vocabulary: String, replacements: String, nearby: String, max: Int = 100): List<String> {
+        val out = LinkedHashSet<String>()
+        out.addAll(Mistral.vocabularyTerms(vocabulary))
+        for ((_, to) in parsePairs(replacements)) if (to.length in 2..40 && !to.contains('\n')) out.add(to)
+        out.addAll(names(nearby).take(25))
+        return out.take(max)
+    }
+
+    /** Words in [text] that look like names or terms: capitalised away from a sentence start, or with inner capitals or digits. */
+    fun names(text: String): List<String> {
+        val out = LinkedHashSet<String>()
+        var sentenceStart = true
+        for (m in Regex("[\\p{L}\\p{N}][\\p{L}\\p{N}'’-]*|[.!?\\n]").findAll(text)) {
+            val w = m.value
+            if (w.length == 1 && w[0] in ".!?\n") { sentenceStart = true; continue }
+            val inner = w.drop(1).any { it.isUpperCase() || it.isDigit() } && w.any { it.isLetter() }
+            val capital = w[0].isUpperCase() && !sentenceStart
+            if (w.length in 3..40 && (inner || capital) && w != "I'm" && w != "I'll" && w != "I've" && w != "I'd") out.add(w)
+            sentenceStart = false
+        }
+        return out.toList()
+    }
+
     fun words(text: String): Int = text.split(Regex("\\s+")).count { it.isNotBlank() }
 
     /** Style for the app being typed into: first rule whose pattern matches the package name wins. */

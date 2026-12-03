@@ -225,8 +225,9 @@ class BubbleService : AccessibilityService() {
         // The field in focus when the take is sent is where it goes, even if focus moves while Mistral works.
         focusedField()?.let { target = it }
         val app = target?.packageName?.toString() ?: targetApp
+        val nearby = if (store.useNearby) nearbyText(target) else ""
         Thread {
-            val result = try { Result.success(Pipeline.run(store, pcm, app)) } catch (e: Exception) { Result.failure(e) }
+            val result = try { Result.success(Pipeline.run(store, pcm, app, nearby = nearby)) } catch (e: Exception) { Result.failure(e) }
             ui.post {
                 if (mine != job || state != State.WORKING) return@post
                 state = State.IDLE; render()
@@ -249,6 +250,15 @@ class BubbleService : AccessibilityService() {
                 refreshVisibility()
             }
         }.start()
+    }
+
+    /** Up to 1000 characters before the cursor and 250 after it. Never kept, never from a password field. */
+    private fun nearbyText(node: AccessibilityNodeInfo?): String {
+        if (node == null || node.isPassword) return ""
+        if (android.os.Build.VERSION.SDK_INT < 26 || node.isShowingHintText) return ""
+        val t = node.text?.toString() ?: return ""
+        val at = node.textSelectionStart.takeIf { it in 0..t.length } ?: t.length
+        return t.substring(maxOf(0, at - 1000), minOf(t.length, at + 250))
     }
 
     private fun cancel() {

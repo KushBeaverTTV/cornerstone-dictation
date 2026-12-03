@@ -67,12 +67,14 @@ object Pipeline {
     class TooShort : Exception("Nothing recorded. Hold the mic a little longer.")
     class Silent : Exception("Did not hear anything.")
 
-    fun run(store: Store, pcm: ByteArray, app: String, base: String? = null): TextRules.Take {
+    /** [nearby] is the text around the cursor, or empty when the user has not allowed reading it. */
+    fun run(store: Store, pcm: ByteArray, app: String, base: String? = null, nearby: String = ""): TextRules.Take {
         val seconds = pcm.size / 2.0 / Recorder.RATE
         if (seconds < 0.4) throw TooShort()
         val api = if (base == null) Mistral(store.apiKey) else Mistral(store.apiKey, base)
         val t0 = System.currentTimeMillis()
-        val heard = api.transcribe(Mistral.wav(pcm), store.sttModel, store.language)
+        val heard = api.transcribe(Mistral.wav(pcm), store.sttModel, store.language,
+            TextRules.biasTerms(store.vocabulary, store.replacements, nearby))
         val t1 = System.currentTimeMillis()
         val raw = TextRules.clean(heard, store.fillers, store.replacements)
         if (raw.isBlank()) throw Silent()
