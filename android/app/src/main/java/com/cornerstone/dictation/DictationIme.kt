@@ -230,8 +230,8 @@ class DictationIme : InputMethodService() {
     }
 
     private fun backspace() {
-        val ic = currentInputConnection ?: return
-        if (!ic.getSelectedText(0).isNullOrEmpty()) ic.commitText("", 1) else ic.deleteSurroundingText(1, 0)
+        // A real Delete key event: the editor removes a whole character (emoji included) or the selection.
+        sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
     }
 
     private fun enter() {
