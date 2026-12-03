@@ -7,6 +7,9 @@ on:
 jobs:
   build:
     runs-on: macos-15
+    defaults:
+      run:
+        working-directory: mac
     steps:
       - uses: actions/checkout@v4
-      - run: sw_vers && swift --version && xcodebuild -version
+      - run: swift test 2>&1 | tail -60
