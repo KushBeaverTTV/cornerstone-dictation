@@ -368,7 +368,10 @@ private fun SettingsTab(store: Store, changed: () -> Unit) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Btn("Save", primary = true) {
                 if (key.isBlank() || key.trim().any { it.isWhitespace() }) { ok = false; message = "That does not look like an API key." }
-                else { store.apiKey = key; saved = store.apiKey; key = ""; ok = true; message = "Key saved."; changed() }
+                else {
+                    store.apiKey = key; saved = store.apiKey; key = ""
+                    ok = saved.isNotEmpty(); message = if (ok) "Key saved." else "This phone's keystore refused to store the key."; changed()
+                }
             }
             Btn("Test") {
                 if (saved.isEmpty()) { ok = false; message = "Save a key first." } else {
@@ -393,7 +396,7 @@ private fun SettingsTab(store: Store, changed: () -> Unit) {
         Text("Use a plan key created in Mistral under Code → Vibe Code CLI. Mistral ties that key to your Vibe budget. " +
             "Mistral's model endpoint does not reveal key type, so Cornerstone can verify the key and its models, but not whether a different key came from Vibe or Studio. " +
             "Cornerstone uses only this saved key and never falls back to another key. " +
-            "The key stays in this app's private storage and is only sent to api.mistral.ai.", color = Muted, fontSize = 12.sp)
+            "The key is stored encrypted on this phone and is only sent to api.mistral.ai.", color = Muted, fontSize = 12.sp)
     }
     Card {
         Label("Behavior")
