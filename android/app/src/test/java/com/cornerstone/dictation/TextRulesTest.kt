@@ -85,4 +85,16 @@ class TextRulesTest {
         // A dictionary spelling is not new content.
         assertTrue(TextRules.polishIsSane("send the vox troll build over to corner stone today please", "Send the Voxtral build over to Cornerstone today, please.", "Voxtral, Cornerstone"))
     }
+
+    @Test fun retryingTriesAgainOnlyForFailuresThatMayPass() {
+        var calls = 0
+        assertEquals("ok", Pipeline.retrying(listOf(1, 1)) { if (++calls < 3) throw java.io.IOException("down") else "ok" })
+        assertEquals(3, calls)
+        calls = 0
+        try { Pipeline.retrying(listOf(1, 1)) { calls++; throw Mistral.ApiError(401, "Mistral rejected the key.") }; org.junit.Assert.fail() }
+        catch (e: Mistral.ApiError) { assertEquals(1, calls) }
+        calls = 0
+        try { Pipeline.retrying(listOf(1, 1)) { calls++; throw Mistral.ApiError(503, "busy") }; org.junit.Assert.fail() }
+        catch (e: Mistral.ApiError) { assertEquals(3, calls) }
+    }
 }

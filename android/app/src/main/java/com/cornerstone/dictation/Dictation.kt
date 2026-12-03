@@ -67,14 +67,28 @@ object Pipeline {
     class TooShort : Exception("Nothing recorded. Hold the mic a little longer.")
     class Silent : Exception("Did not hear anything.")
 
+    /** A dropped connection, a rate limit or a server error is worth another try; a refused key is not. */
+    fun transient(e: Exception) = (e is Mistral.ApiError && (e.code == 429 || e.code >= 500)) || (e is java.io.IOException && e !is Mistral.ApiError)
+
+    /** Runs [call], again after each of [waits] milliseconds while it fails in a way that may pass. */
+    fun <T> retrying(waits: List<Long>, call: () -> T): T {
+        for (w in waits) {
+            try { return call() } catch (e: Exception) { if (!transient(e)) throw e }
+            Thread.sleep(w)
+        }
+        return call()
+    }
+
     /** [nearby] is the text around the cursor and [before] the part ahead of it; both empty when the user has not allowed reading it. */
-    fun run(store: Store, pcm: ByteArray, app: String, base: String? = null, nearby: String = "", before: String = ""): TextRules.Take {
+    fun run(store: Store, pcm: ByteArray, app: String, base: String? = null, nearby: String = "", before: String = "",
+            waits: List<Long> = listOf(700, 2000)): TextRules.Take {
         val seconds = pcm.size / 2.0 / Recorder.RATE
         if (seconds < 0.4) throw TooShort()
         val api = if (base == null) Mistral(store.apiKey) else Mistral(store.apiKey, base)
         val t0 = System.currentTimeMillis()
-        val heard = api.transcribe(Mistral.wav(pcm), store.sttModel, store.language,
-            TextRules.biasTerms(store.vocabulary, store.replacements, nearby))
+        val wav = Mistral.wav(pcm)
+        val bias = TextRules.biasTerms(store.vocabulary, store.replacements, nearby)
+        val heard = retrying(waits) { api.transcribe(wav, store.sttModel, store.language, bias) }
         val t1 = System.currentTimeMillis()
         val raw = TextRules.clean(heard, store.fillers, store.replacements)
         if (raw.isBlank()) throw Silent()

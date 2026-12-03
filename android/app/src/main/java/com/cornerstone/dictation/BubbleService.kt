@@ -169,7 +169,11 @@ class BubbleService : AccessibilityService() {
 
     private fun refreshVisibility() {
         // While a take is running the bubble stays, even if the field lost focus.
-        if (state != State.IDLE || focusedField() != null) show() else { hide(); say(null) }
+        if (state != State.IDLE || focusedField() != null) {
+            val appeared = !shown
+            show()
+            if (appeared && state == State.IDLE && store.hasPending) say("Unsent take: tap to send, long-press to discard.", sticky = true)
+        } else { hide(); say(null) }
     }
 
     /** What stops dictation from working at all, as a sentence, or null. */
@@ -197,7 +201,7 @@ class BubbleService : AccessibilityService() {
     private fun tap() {
         haptic()
         when (state) {
-            State.IDLE -> start()
+            State.IDLE -> if (store.hasPending) retry() else start()
             State.RECORDING -> finish()
             State.WORKING -> cancel()
         }
@@ -220,11 +224,25 @@ class BubbleService : AccessibilityService() {
 
     private fun finish() {
         val pcm = recorder?.stop() ?: return
-        recorder = null; state = State.WORKING; render(); say(null)
-        val mine = ++job
+        recorder = null
         // The field in focus when the take is sent is where it goes, even if focus moves while Mistral works.
         focusedField()?.let { target = it }
         val app = target?.packageName?.toString() ?: targetApp
+        // Kept on disk until it has been typed, so a dead connection or a killed app does not cost the take.
+        store.savePending(pcm, app)
+        process(pcm, app)
+    }
+
+    /** Sends the take that could not be sent earlier. It goes to the field in focus now. */
+    private fun retry() {
+        val (pcm, app) = store.loadPending() ?: return
+        target = focusedField()
+        process(pcm, app)
+    }
+
+    private fun process(pcm: ByteArray, app: String) {
+        state = State.WORKING; render(); say(null)
+        val mine = ++job
         val (before, after) = if (store.useNearby) nearbyText(target) else "" to ""
         Thread {
             val result = try { Result.success(Pipeline.run(store, pcm, app, nearby = before + " " + after, before = before)) } catch (e: Exception) { Result.failure(e) }
@@ -232,6 +250,7 @@ class BubbleService : AccessibilityService() {
                 if (mine != job || state != State.WORKING) return@post
                 state = State.IDLE; render()
                 result.onSuccess { take ->
+                    store.clearPending()
                     // A full disk must not cost the take: typing matters more than the log.
                     try { store.addTake(take) } catch (e: Exception) { }
                     val field = target?.takeIf { it.refresh() && usable(it) } ?: focusedField()
@@ -241,11 +260,14 @@ class BubbleService : AccessibilityService() {
                         say("Copied. Long-press the text field and paste.")
                     }
                 }.onFailure { e ->
-                    say(when (e) {
+                    // Nothing to send again when nothing was said.
+                    if (e is Pipeline.TooShort || e is Pipeline.Silent) store.clearPending()
+                    val why = when (e) {
                         is Pipeline.TooShort, is Pipeline.Silent, is Mistral.ApiError -> e.message
                         is IOException -> "No connection to Mistral"
                         else -> "Dictation failed: ${e.javaClass.simpleName}"
-                    })
+                    }
+                    if (store.hasPending) say("$why Take kept: tap to send again, long-press to discard.", sticky = true) else say(why)
                 }
                 refreshVisibility()
             }
@@ -263,6 +285,7 @@ class BubbleService : AccessibilityService() {
 
     private fun cancel() {
         job++
+        store.clearPending()
         recorder?.stop(); recorder = null
         if (state != State.IDLE) { state = State.IDLE; render(); say(null) }
         target = null
@@ -321,10 +344,12 @@ class BubbleService : AccessibilityService() {
         private var longPressed = false
         private val slop by lazy { ViewConfiguration.get(this@BubbleService).scaledTouchSlop }
         private val longPress = Runnable {
-            if (dragging || store.holdToTalk) return@Runnable
+            if (dragging || (store.holdToTalk && !store.hasPending)) return@Runnable
             longPressed = true; haptic()
             // Long-press: stop a take in progress, otherwise open the dashboard.
-            if (state != State.IDLE) { cancel(); say("Cancelled") } else openApp()
+            if (state != State.IDLE) { cancel(); say("Cancelled") }
+            else if (store.hasPending) { store.clearPending(); say("Discarded") }
+            else openApp()
         }
 
         override fun onTouch(v: View, e: MotionEvent): Boolean {
@@ -333,7 +358,7 @@ class BubbleService : AccessibilityService() {
                 MotionEvent.ACTION_DOWN -> {
                     downY = e.rawY; startY = p.y; dragging = false; longPressed = false; held = false
                     ui.postDelayed(longPress, 550)
-                    if (store.holdToTalk && state == State.IDLE) { haptic(); start(); held = state == State.RECORDING }
+                    if (store.holdToTalk && state == State.IDLE && !store.hasPending) { haptic(); start(); held = state == State.RECORDING }
                 }
                 MotionEvent.ACTION_MOVE -> {
                     val dy = e.rawY - downY

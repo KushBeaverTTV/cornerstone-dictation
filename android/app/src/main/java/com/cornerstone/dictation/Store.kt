@@ -46,6 +46,13 @@ class Store(context: Context) {
         get() = TextRules.parsePairs(str("app_rules", DEFAULT_APP_RULES))
         set(v) = set("app_rules", v.joinToString("\n") { "${it.first} => ${it.second}" })
 
+    /** The audio of a take that could not be sent, kept in app-private storage until it is typed or discarded. */
+    private val pendingFile = File(app.filesDir, "pending.pcm")
+    val hasPending: Boolean get() = pendingFile.exists()
+    fun savePending(pcm: ByteArray, forApp: String) { try { pendingFile.writeBytes(pcm); set("pending_app", forApp) } catch (e: Exception) { } }
+    fun loadPending(): Pair<ByteArray, String>? = try { if (pendingFile.exists()) pendingFile.readBytes() to str("pending_app", "") else null } catch (e: Exception) { null }
+    fun clearPending() { pendingFile.delete() }
+
     // The keyboard and the dashboard each hold a Store: history is guarded by one lock for the process.
     fun addTake(t: TextRules.Take) = synchronized(LOCK) {
         if (!keepHistory) return
