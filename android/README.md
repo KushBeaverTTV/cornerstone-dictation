@@ -11,8 +11,12 @@ versions as the HQ and Remote phone apps (AGP 9.2.1, Kotlin 2.3.21, Compose BOM 
 
 ## Use
 
-1. Settings: paste a Mistral API key, Save, Test. It is kept in the app's private
-   storage (backups are off) and only sent to `api.mistral.ai`.
+1. Settings: paste a **Vibe plan key** created in Mistral under Code → Vibe Code CLI,
+   Save, Test. Mistral ties that key to the Vibe budget. Test discovers the models
+   exposed to the key, selects the best available offline Voxtral model, and shows
+   the Vibe budget when the key can read it. The app never falls back to a Studio
+   or pay-as-you-go key. The saved key is kept in the app's private storage
+   (backups are off) and only sent to `api.mistral.ai`.
 2. Home: allow the microphone and turn on the floating mic (Accessibility settings,
    Cornerstone Dictation). On Android 13+ a sideloaded app first needs
    App info, three-dot menu, "Allow restricted settings".
