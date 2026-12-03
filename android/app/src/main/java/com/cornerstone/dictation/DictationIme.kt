@@ -190,7 +190,8 @@ class DictationIme : InputMethodService() {
                 if (mine != job || state != State.WORKING) return@post
                 state = State.IDLE
                 result.onSuccess { take ->
-                    store.addTake(take)
+                    // A full disk must not cost the take: typing matters more than the log.
+                    try { store.addTake(take) } catch (e: Exception) { }
                     val ic = currentInputConnection
                     if (ic == null) { render("No text field to type into. The text is in History."); return@onSuccess }
                     ic.commitText(take.text, 1)
