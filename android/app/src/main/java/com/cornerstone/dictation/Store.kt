@@ -42,7 +42,8 @@ class Store(context: Context) {
         get() = TextRules.parsePairs(str("app_rules", DEFAULT_APP_RULES))
         set(v) = set("app_rules", v.joinToString("\n") { "${it.first} => ${it.second}" })
 
-    @Synchronized fun addTake(t: TextRules.Take) {
+    // The keyboard and the dashboard each hold a Store: history is guarded by one lock for the process.
+    fun addTake(t: TextRules.Take) = synchronized(LOCK) {
         if (!keepHistory) return
         val o = JSONObject().put("ts", t.ts).put("text", t.text).put("raw", t.raw).put("words", t.words)
             .put("audio_s", t.audioS).put("stt_ms", t.sttMs).put("polish_ms", t.polishMs).put("app", t.app).put("style", t.style)
@@ -52,9 +53,9 @@ class Store(context: Context) {
     }
 
     /** Oldest first. Lines that do not parse are skipped. */
-    @Synchronized fun history(): List<TextRules.Take> {
+    fun history(): List<TextRules.Take> = synchronized(LOCK) {
         if (!historyFile.exists()) return emptyList()
-        return historyFile.readLines().mapNotNull { line ->
+        historyFile.readLines().mapNotNull { line ->
             try {
                 val o = JSONObject(line)
                 TextRules.Take(o.getLong("ts"), o.getString("text"), o.optString("raw"), o.optInt("words"), o.optDouble("audio_s", 0.0),
@@ -63,7 +64,7 @@ class Store(context: Context) {
         }
     }
 
-    @Synchronized fun deleteTake(t: TextRules.Take) {
+    fun deleteTake(t: TextRules.Take) = synchronized(LOCK) {
         var dropped = false
         val keep = historyFile.takeIf { it.exists() }?.readLines()?.filter { line ->
             if (dropped) return@filter true
@@ -74,9 +75,10 @@ class Store(context: Context) {
         historyFile.writeText(if (keep.isEmpty()) "" else keep.joinToString("\n", postfix = "\n"))
     }
 
-    @Synchronized fun clearHistory() { historyFile.delete() }
+    fun clearHistory() { synchronized(LOCK) { historyFile.delete() } }
 
     companion object {
+        private val LOCK = Any()
         const val MAX_HISTORY = 2000
         const val DEFAULT_STYLES = "natural => Keep the speaker's natural voice. Light cleanup only.\n" +
             "chat => Casual messaging: contractions OK, short and punchy.\n" +
