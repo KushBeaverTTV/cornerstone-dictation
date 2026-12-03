@@ -1,0 +1,1 @@
+<resources><style name="Theme.CornerstoneDictation" parent="android:style/Theme.Material.NoActionBar"><item name="android:windowLightStatusBar">false</item><item name="android:statusBarColor">#060605</item><item name="android:navigationBarColor">#060605</item><item name="android:windowBackground">@android:color/black</item></style></resources>

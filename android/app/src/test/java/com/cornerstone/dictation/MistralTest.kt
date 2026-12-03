@@ -1,0 +1,66 @@
+package com.cornerstone.dictation
+
+import com.sun.net.httpserver.HttpServer
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Before
+import org.junit.Test
+import java.net.InetSocketAddress
+
+/** The three API calls against a stand-in server on this machine. */
+class MistralTest {
+    private lateinit var server: HttpServer
+    private lateinit var base: String
+    private var upload = ByteArray(0)
+    private var uploadType = ""
+    private var chat = JSONObject()
+
+    @Before fun start() {
+        server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        fun reply(x: com.sun.net.httpserver.HttpExchange, code: Int, body: String) {
+            val b = body.toByteArray(); x.sendResponseHeaders(code, b.size.toLong()); x.responseBody.use { it.write(b) }
+        }
+        server.createContext("/v1") { x ->
+            val body = x.requestBody.readBytes()
+            if (x.requestHeaders.getFirst("Authorization") != "Bearer good-key") return@createContext reply(x, 401, "{\"message\":\"Unauthorized\"}")
+            when (x.requestURI.path) {
+                "/v1/models" -> reply(x, 200, "{\"data\":[{\"id\":\"voxtral-mini-transcribe-3\"},{\"id\":\"mistral-small-latest\"}]}")
+                "/v1/audio/transcriptions" -> { upload = body; uploadType = x.requestHeaders.getFirst("Content-Type"); reply(x, 200, "{\"text\":\" hello from the phone \"}") }
+                "/v1/chat/completions" -> { chat = JSONObject(String(body)); reply(x, 200, "{\"choices\":[{\"message\":{\"content\":\"<transcript>Hello from the phone.</transcript>\"}}]}") }
+                else -> reply(x, 404, "{}")
+            }
+        }
+        server.start()
+        base = "http://127.0.0.1:${server.address.port}/v1"
+    }
+
+    @After fun stop() = server.stop(0)
+
+    @Test fun transcribeUploadsTheWavAsMultipart() {
+        val wav = Mistral.wav(ByteArray(3200) { (it % 7).toByte() })
+        assertEquals("hello from the phone", Mistral("good-key", base).transcribe(wav, "voxtral-mini-transcribe-3", "en"))
+        assertTrue(uploadType.startsWith("multipart/form-data; boundary="))
+        val sent = String(upload, Charsets.ISO_8859_1)
+        assertTrue(sent.contains("name=\"model\"\r\n\r\nvoxtral-mini-transcribe-3\r\n"))
+        assertTrue(sent.contains("name=\"language\"\r\n\r\nen\r\n"))
+        assertTrue(sent.contains(String(wav, Charsets.ISO_8859_1)))
+    }
+
+    @Test fun polishSendsStyleVocabularyAndTranscript() {
+        val out = Mistral("good-key", base).polish("hello from the phone", "mistral-small-latest", "SYSTEM", "chat", "Short and punchy.", "Cornerstone, Voxtral")
+        assertEquals("Hello from the phone.", out)
+        val messages = chat.getJSONArray("messages")
+        assertEquals("SYSTEM\n\n## Vocabulary list\nCornerstone, Voxtral", messages.getJSONObject(0).getString("content"))
+        assertEquals("Style: chat. Short and punchy.\n\n<transcript>\nhello from the phone\n</transcript>", messages.getJSONObject(1).getString("content"))
+        assertEquals(0, chat.getInt("temperature"))
+    }
+
+    @Test fun keyTestReportsGoodAndBadKeys() {
+        assertEquals("Key works. Voxtral speech models are available.", Mistral("good-key", base).test())
+        try { Mistral("bad-key", base).test(); fail("a bad key must be refused") }
+        catch (e: Mistral.ApiError) { assertEquals(401, e.code); assertEquals("Mistral rejected the key.", e.message) }
+    }
+}
