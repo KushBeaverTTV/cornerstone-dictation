@@ -176,7 +176,8 @@ Item {
 
   function cycleStyle() {
     var order = styleNames.length > 0 ? styleNames : ["natural", "chat", "email", "code"]
-    var i = order.indexOf(styleName)
+    // styleName is cut to 32 characters for display; compare the same way.
+    var i = order.map(function(n) { return String(n).slice(0, 32) }).indexOf(styleName)
     var next = order[(i < 0 ? 0 : i + 1) % order.length]
     exec(["omarchy-dictation-cornerstone", "style", next], true)
   }
