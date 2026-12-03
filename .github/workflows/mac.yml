@@ -1,0 +1,12 @@
+name: mac
+on:
+  push:
+    branches: ['devin/*-mac-app']
+    paths: ['mac/**', '.github/workflows/mac.yml']
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - run: sw_vers && swift --version && xcodebuild -version
