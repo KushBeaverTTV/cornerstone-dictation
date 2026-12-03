@@ -36,6 +36,8 @@ class DictationIme : InputMethodService() {
     private var startedAt = 0L
     private var job = 0  // bumped on cancel so a late result is dropped
     private var lastTyped = ""
+    private var undoAt = -1          // cursor position right after the typed text; -1 until the editor reports it
+    private var awaitingCommit = false
     private var status: TextView? = null
     private var mic: TextView? = null
     private var undo: TextView? = null
@@ -191,7 +193,7 @@ class DictationIme : InputMethodService() {
                     val ic = currentInputConnection
                     if (ic == null) { render("No text field to type into. The text is in History."); return@onSuccess }
                     ic.commitText(take.text, 1)
-                    lastTyped = take.text; undo?.visibility = View.VISIBLE
+                    lastTyped = take.text; undoAt = -1; awaitingCommit = true; undo?.visibility = View.VISIBLE
                     render()
                 }.onFailure { e ->
                     render(when (e) {
@@ -209,6 +211,14 @@ class DictationIme : InputMethodService() {
         recorder?.stop(); recorder = null
         state = State.IDLE
         render()
+    }
+
+    // Undo only applies while the cursor still sits right after the dictated text.
+    override fun onUpdateSelection(oldSelStart: Int, oldSelEnd: Int, newSelStart: Int, newSelEnd: Int, candidatesStart: Int, candidatesEnd: Int) {
+        super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
+        if (lastTyped.isEmpty()) return
+        if (awaitingCommit) { awaitingCommit = false; undoAt = newSelEnd }
+        else if (newSelStart != newSelEnd || newSelEnd != undoAt) { lastTyped = ""; undo?.visibility = View.GONE }
     }
 
     /** Removes the text just typed, if it is still right before the cursor. */
