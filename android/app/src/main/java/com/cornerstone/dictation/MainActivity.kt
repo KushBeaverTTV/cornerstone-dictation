@@ -9,10 +9,11 @@ import android.content.pm.PackageManager
 import android.os.Bundle
 import android.provider.Settings
 import android.text.format.DateUtils
-import android.view.inputmethod.InputMethodManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -69,33 +70,41 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
 
-// Same tone as Cornerstone HQ and Remote: ink, signal yellow, paper.
-private val Ink = Color(0xFF060605)
-private val Panel = Color(0xFF141412)
-private val Line = Color(0xFF2A2A26)
-private val Paper = Color(0xFFF5F4EC)
-private val Muted = Color(0xFF8A897F)
-private val Signal = Color(0xFFFFD60A)
-private val Good = Color(0xFF3DD68C)
-private val Danger = Color(0xFFFF5C5C)
+// The phone's own colors (see Theme.kt), read through these names everywhere below.
+private var palette by mutableStateOf<Colors?>(null)
+private fun pick(f: (Colors) -> Int, fallback: Long) = Color(palette?.let(f)?.toLong()?.and(0xFFFFFFFF) ?: fallback)
+private val Ink get() = pick({ it.bg }, 0xFF121212)
+private val Panel get() = pick({ it.surface }, 0xFF1E1E1E)
+private val Line get() = pick({ it.outline }, 0xFF3A3A3A)
+private val Paper get() = pick({ it.text }, 0xFFECECEC)
+private val Muted get() = pick({ it.muted }, 0xFFA0A0A0)
+private val Signal get() = pick({ it.accent }, 0xFF8AB4F8)
+private val OnSignal get() = pick({ it.onAccent }, 0xFF0B2A5B)
+private val Good get() = pick({ it.good }, 0xFF7DD99B)
+private val Danger get() = pick({ it.danger }, 0xFFF2B8B5)
 
 private val TABS = listOf("Home", "History", "Words", "Styles", "Settings")
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         val store = Store(this)
         setContent { App(store) }
     }
 }
 
-private fun keyboardEnabled(c: Context): Boolean =
-    (c.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).enabledInputMethodList.any { it.packageName == c.packageName }
+private fun bubbleEnabled(c: Context): Boolean =
+    (Settings.Secure.getString(c.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: "")
+        .split(':').any { it.startsWith(c.packageName + "/") }
 
 private fun micGranted(c: Context) = c.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
 @Composable
 private fun App(store: Store) {
+    val context = LocalContext.current
+    val dark = isSystemInDarkTheme()
+    palette = remember(dark) { Theme.colors(context) }
     var tab by rememberSaveable { mutableIntStateOf(0) }
     // Bumped whenever the screen comes back, so setup state and history are read again.
     var refresh by remember { mutableIntStateOf(0) }
@@ -144,7 +153,7 @@ private fun App(store: Store) {
     Column(modifier.fillMaxWidth().background(Panel, RoundedCornerShape(12.dp)).border(1.dp, Line, RoundedCornerShape(12.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp), content = content)
 
 @Composable private fun Btn(text: String, primary: Boolean = false, danger: Boolean = false, modifier: Modifier = Modifier, onClick: () -> Unit) =
-    Text(text, color = if (primary) Ink else if (danger) Danger else Paper, fontSize = 14.sp, fontWeight = if (primary) FontWeight.Bold else FontWeight.Normal,
+    Text(text, color = if (primary) OnSignal else if (danger) Danger else Paper, fontSize = 14.sp, fontWeight = if (primary) FontWeight.Bold else FontWeight.Normal,
         modifier = modifier.clip(RoundedCornerShape(8.dp)).background(if (primary) Signal else Color.Transparent)
             .border(1.dp, if (primary) Signal else Line, RoundedCornerShape(8.dp)).clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 9.dp))
 
@@ -161,7 +170,7 @@ private fun App(store: Store) {
     Row(Modifier.fillMaxWidth().clickable { onChange(!on) }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) { Text(label, color = Paper, fontSize = 14.sp); if (help != null) Text(help, color = Muted, fontSize = 12.sp) }
         Box(Modifier.width(44.dp).height(24.dp).background(if (on) Signal else Line, RoundedCornerShape(12.dp)).padding(3.dp), contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart) {
-            Box(Modifier.width(18.dp).fillMaxHeight().background(if (on) Ink else Muted, RoundedCornerShape(9.dp)))
+            Box(Modifier.width(18.dp).fillMaxHeight().background(if (on) OnSignal else Muted, RoundedCornerShape(9.dp)))
         }
     }
 }
@@ -179,25 +188,28 @@ private fun Home(store: Store, refresh: Int, go: (Int) -> Unit) {
     val c = LocalContext.current
     var granted by remember(refresh) { mutableStateOf(micGranted(c)) }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
-    val enabled = remember(refresh) { keyboardEnabled(c) }
+    val enabled = remember(refresh) { bubbleEnabled(c) }
     val hasKey = remember(refresh) { store.apiKey.isNotEmpty() }
     val takes = remember(refresh) { store.history() }
     val s = remember(takes) { TextRules.stats(takes, System.currentTimeMillis()) }
     var tryText by remember { mutableStateOf("") }
-    val imm = c.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
 
     Title("Home", if (s.dictations == 0) "Nothing dictated yet." else "${s.todayWords} words today.")
     if (!(hasKey && granted && enabled)) Card {
         Label("Set up")
         Step(hasKey, "Add your Mistral key", "Add") { go(4) }
         Step(granted, "Allow the microphone", "Allow") { ask.launch(Manifest.permission.RECORD_AUDIO) }
-        Step(enabled, "Switch on Cornerstone Dictation under keyboards", "Open") { c.startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) }
+        Step(enabled, "Turn on the floating mic", "Open") { c.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+        if (!enabled) {
+            Text("In the list that opens, tap Cornerstone Dictation (under Installed or Downloaded apps) and switch it on. " +
+                "If Android says the setting is restricted, press the button below, tap the three dots at the top right, choose Allow restricted settings, then come back and try again.", color = Muted, fontSize = 12.sp)
+            Btn("Open app info") { c.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + c.packageName))) }
+        }
     }
     Card {
         Label("Try it")
-        Text("Tap the box, switch to Cornerstone Dictation with the keyboard button, then tap the mic and talk.", color = Muted, fontSize = 13.sp)
+        Text("Tap the box. The mic appears at the right edge: tap it, talk, tap again. Drag it up or down to move it; long-press it to cancel a take.", color = Muted, fontSize = 13.sp)
         Field(tryText, { tryText = it }, Modifier.fillMaxWidth(), hint = "Your words land here", lines = 3)
-        Btn("Choose keyboard") { imm.showInputMethodPicker() }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Stat("%,d".format(s.totalWords), "words dictated", Modifier.weight(1f))
@@ -378,10 +390,10 @@ private fun SettingsTab(store: Store, changed: () -> Unit) {
     Card {
         Label("Behavior")
         Toggle("Clean up with Mistral", "Fix mis-hearings and punctuation after transcribing.", polish) { polish = it; store.polish = it }
-        Toggle("Hold to talk", "Off: tap to start, tap again to send.", hold) { hold = it; store.holdToTalk = it }
+        Toggle("Hold to talk", "Off: tap the mic to start, tap again to send.", hold) { hold = it; store.holdToTalk = it }
         Toggle("Remove um and uh", null, fillers) { fillers = it; store.fillers = it }
         Toggle("\"New paragraph\" makes a break", null, breaks) { breaks = it; store.spokenBreaks = it }
-        Toggle("Vibrate on key press", null, haptics) { haptics = it; store.haptics = it }
+        Toggle("Vibrate on tap", null, haptics) { haptics = it; store.haptics = it }
         Toggle("Keep history", "Off stops saving new dictations; stats stop growing.", history) { history = it; store.keepHistory = it }
     }
     Card {
