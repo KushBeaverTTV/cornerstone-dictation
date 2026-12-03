@@ -55,7 +55,8 @@ enum Typer {
 
     /// Pastes `text` at the cursor of the front app, then puts back what was on the clipboard.
     /// false when macOS has not allowed it or nothing is focused: the text is then left on the clipboard to paste by hand.
-    @discardableResult static func insert(_ text: String) -> Bool {
+    /// `saved` says the text is kept elsewhere (History), so the clipboard can be put back even when the paste cannot be confirmed.
+    @discardableResult static func insert(_ text: String, saved kept: Bool) -> Bool {
         let around = aroundCursor()
         let final = around.map { spaced(text, before: $0.before, after: $0.after) } ?? text
         let board = NSPasteboard.general
@@ -65,8 +66,8 @@ enum Typer {
         board.clearContents()
         board.setString(final, forType: .string)
         guard trusted, hasFocus else { return false }
-        // Without a text field to read, the paste cannot be confirmed, so the text stays on the clipboard.
-        let confirmed = around != nil
+        // Without a text field to read, the paste cannot be confirmed: unless History has the text, it stays on the clipboard.
+        let confirmed = around != nil || kept
         let mine = board.changeCount
         let source = CGEventSource(stateID: .combinedSessionState)
         for down in [true, false] {
