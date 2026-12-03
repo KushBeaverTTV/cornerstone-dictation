@@ -45,8 +45,16 @@ enum Typer {
         return t
     }
 
+    /// Whether some app has a focused element to paste into.
+    static var hasFocus: Bool {
+        let system = AXUIElementCreateSystemWide()
+        AXUIElementSetMessagingTimeout(system, 0.25)
+        var focused: CFTypeRef?
+        return AXUIElementCopyAttributeValue(system, kAXFocusedUIElementAttribute as CFString, &focused) == .success && focused != nil
+    }
+
     /// Pastes `text` at the cursor of the front app, then puts back what was on the clipboard.
-    /// false when macOS has not allowed it: the text is then left on the clipboard to paste by hand.
+    /// false when macOS has not allowed it or nothing is focused: the text is then left on the clipboard to paste by hand.
     @discardableResult static func insert(_ text: String) -> Bool {
         let around = aroundCursor()
         let final = around.map { spaced(text, before: $0.before, after: $0.after) } ?? text
@@ -56,7 +64,9 @@ enum Typer {
         }
         board.clearContents()
         board.setString(final, forType: .string)
-        guard trusted else { return false }
+        guard trusted, hasFocus else { return false }
+        // Without a text field to read, the paste cannot be confirmed, so the text stays on the clipboard.
+        let confirmed = around != nil
         let mine = board.changeCount
         let source = CGEventSource(stateID: .combinedSessionState)
         for down in [true, false] {
@@ -66,7 +76,7 @@ enum Typer {
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) {
             // Only when nothing else was copied meanwhile.
-            guard board.changeCount == mine, !saved.isEmpty else { return }
+            guard confirmed, board.changeCount == mine, !saved.isEmpty else { return }
             board.clearContents()
             board.writeObjects(saved.map { types in
                 let item = NSPasteboardItem()
