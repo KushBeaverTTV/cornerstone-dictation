@@ -57,22 +57,33 @@ class Mistral(private val key: String, private val base: String = "https://api.m
         } finally { c.disconnect() }
     }
 
-    /** Cleanup of a transcript in the given style. Returns the model's text, unchecked. */
-    fun polish(raw: String, model: String, system: String, styleName: String, styleText: String, vocabulary: String): String {
+    /**
+     * Cleanup of a transcript in the given style. Returns the model's text, unchecked.
+     * [before] is what is already written ahead of the cursor: read by the model, never returned.
+     */
+    fun polish(raw: String, model: String, system: String, styleName: String, styleText: String, vocabulary: String, before: String = ""): String {
         var sys = system
         if (vocabulary.isNotBlank()) sys += "\n\n## Vocabulary list\n" + vocabularyTerms(vocabulary).joinToString(", ")
+        sys += "\n\n## Output\nReply with a JSON object and nothing else: {\"text\": \"<the final text to insert>\"}." +
+            "\nThe text is only the new dictation. Never repeat or rewrite anything from <already_written>."
+        var user = "Style: $styleName. $styleText\n\n"
+        if (before.isNotBlank()) user += "<already_written>\n${before.takeLast(600)}\n</already_written>\n\n"
+        user += "<transcript>\n$raw\n</transcript>"
         val payload = JSONObject()
             .put("model", model).put("temperature", 0)
+            .put("response_format", JSONObject().put("type", "json_object"))
             .put("messages", JSONArray()
                 .put(JSONObject().put("role", "system").put("content", sys))
-                .put(JSONObject().put("role", "user").put("content", "Style: $styleName. $styleText\n\n<transcript>\n$raw\n</transcript>")))
+                .put(JSONObject().put("role", "user").put("content", user)))
         val c = open("/chat/completions", 45_000)
         try {
             c.requestMethod = "POST"; c.doOutput = true
             c.setRequestProperty("Content-Type", "application/json")
             c.outputStream.use { it.write(payload.toString().toByteArray()) }
-            val text = read(c).optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")?.optString("content") ?: ""
-            return text.replace(Regex("</?transcript>"), "").trim()
+            val content = read(c).optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")?.optString("content") ?: ""
+            // A reply that is not the asked-for object is refused: the caller types what was heard.
+            val text = try { JSONObject(content).optString("text") } catch (e: Exception) { "" }
+            return text.replace(Regex("</?(transcript|already_written)>"), "").trim()
         } finally { c.disconnect() }
     }
 

@@ -74,4 +74,15 @@ class TextRulesTest {
         assertEquals(2, TextRules.biasTerms("a1, b2, c3", "", "", max = 2).size)
         assertEquals(emptyList<String>(), TextRules.names("The dog ran. Then it sat. I'm fine."))
     }
+
+    @Test fun polishSanityAllowsCorrectionsAndListsButNotNewContent() {
+        val raw = "let's meet at four actually three at the coffee place on main street and bring the laptop"
+        assertTrue(TextRules.polishIsSane(raw, "Let's meet at 3 at the coffee place on Main Street and bring the laptop."))
+        assertTrue(TextRules.polishIsSane("groceries one apples two bananas three oranges and that's it", "Groceries:\n1. Apples\n2. Bananas\n3. Oranges\nAnd that's it."))
+        // Same length, different content: the model answered instead of transcribing.
+        assertFalse(TextRules.polishIsSane("what is the capital of france and how many people live there right now",
+            "The capital of France is Paris, with roughly two million residents inside the city limits."))
+        // A dictionary spelling is not new content.
+        assertTrue(TextRules.polishIsSane("send the vox troll build over to corner stone today please", "Send the Voxtral build over to Cornerstone today, please.", "Voxtral, Cornerstone"))
+    }
 }

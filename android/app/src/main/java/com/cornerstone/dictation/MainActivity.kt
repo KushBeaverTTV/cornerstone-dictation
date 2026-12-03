@@ -401,7 +401,7 @@ private fun SettingsTab(store: Store, changed: () -> Unit) {
         Toggle("Hold to talk", "Off: tap the mic to start, tap again to send.", hold) { hold = it; store.holdToTalk = it }
         Toggle("Remove um and uh", null, fillers) { fillers = it; store.fillers = it }
         Toggle("\"New paragraph\" makes a break", null, breaks) { breaks = it; store.spokenBreaks = it }
-        Toggle("Match names already in the text", "Sends up to 1,250 characters around the cursor to Mistral with each take, so names on screen are spelled the same. Not saved. Never from password fields.", nearby) { nearby = it; store.useNearby = it }
+        Toggle("Use the text around the cursor", "Sends up to 1,250 characters around the cursor to Mistral with each take, so names on screen are spelled the same and the new text fits what is already written. Not saved. Never from password fields.", nearby) { nearby = it; store.useNearby = it }
         Toggle("Vibrate on tap", null, haptics) { haptics = it; store.haptics = it }
         Toggle("Keep history", "Off stops saving new dictations; stats stop growing.", history) { history = it; store.keepHistory = it }
     }
