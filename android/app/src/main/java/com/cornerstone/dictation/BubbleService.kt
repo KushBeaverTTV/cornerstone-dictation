@@ -87,6 +87,8 @@ class BubbleService : AccessibilityService() {
         hide(); build()
         if (wasShown || state != State.IDLE) show()
         render()
+        // The rebuilt label starts empty: a kept take must still say how to send or discard it.
+        if (shown && state == State.IDLE && store.hasPending) say("Unsent take: tap to send, long-press to discard.", sticky = true)
     }
 
     private fun build() {
