@@ -8,7 +8,7 @@ import java.io.ByteArrayOutputStream
 import kotlin.math.abs
 
 /** Records 16 kHz mono PCM from the microphone into memory until stopped or [MAX_SECONDS] is reached. */
-class Recorder(private val onLevel: (Float) -> Unit, private val onLimit: () -> Unit = {}) {
+class Recorder(private val onLevel: (Float) -> Unit, private val onLimit: () -> Unit = {}, private val onChunk: (ByteArray, Int) -> Unit = { _, _ -> }) {
     @Volatile private var running = false
     private var thread: Thread? = null
     private val pcm = ByteArrayOutputStream()
@@ -33,6 +33,7 @@ class Recorder(private val onLevel: (Float) -> Unit, private val onLimit: () -> 
                     val n = rec.read(buf, 0, buf.size)
                     if (n <= 0) break
                     synchronized(pcm) { pcm.write(buf, 0, n) }
+                    onChunk(buf, n)
                     var peak = 0
                     var i = 0
                     while (i + 1 < n) { peak = maxOf(peak, abs((buf[i + 1].toInt() shl 8) or (buf[i].toInt() and 0xff))); i += 2 }
@@ -79,16 +80,19 @@ object Pipeline {
         return call()
     }
 
-    /** [nearby] is the text around the cursor and [before] the part ahead of it; both empty when the user has not allowed reading it. */
+    /** [nearby] is the text around the cursor and [before] the part ahead of it; both empty when the user has not allowed reading it. [live] is the transcript of a realtime session that finished. */
     fun run(store: Store, pcm: ByteArray, app: String, base: String? = null, nearby: String = "", before: String = "",
-            waits: List<Long> = listOf(700, 2000)): TextRules.Take {
+            waits: List<Long> = listOf(700, 2000), live: String? = null): TextRules.Take {
         val seconds = pcm.size / 2.0 / Recorder.RATE
         if (seconds < 0.4) throw TooShort()
         val api = if (base == null) Mistral(store.apiKey) else Mistral(store.apiKey, base)
         val t0 = System.currentTimeMillis()
-        val wav = Mistral.wav(pcm)
-        val bias = TextRules.biasTerms(store.vocabulary, store.replacements, nearby)
-        val heard = retrying(waits) { api.transcribe(wav, store.sttModel, store.language, bias) }
+        // The realtime session already has the words; without them the recording goes up as a file.
+        val heard = live ?: run {
+            val wav = Mistral.wav(pcm)
+            val bias = TextRules.biasTerms(store.vocabulary, store.replacements, nearby)
+            retrying(waits) { api.transcribe(wav, store.sttModel, store.language, bias) }
+        }
         val t1 = System.currentTimeMillis()
         val raw = TextRules.clean(heard, store.fillers, store.replacements)
         if (raw.isBlank()) throw Silent()
