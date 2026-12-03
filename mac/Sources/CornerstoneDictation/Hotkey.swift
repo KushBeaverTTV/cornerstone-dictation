@@ -1,0 +1,39 @@
+import AppKit
+
+/// The keys that can start dictation. Each is a modifier key on its own, so it never types anything.
+enum HotkeyChoice: String, CaseIterable, Identifiable {
+    case rightOption, rightCommand, rightControl, fn
+    var id: String { rawValue }
+    var keyCode: UInt16 { switch self { case .rightOption: 61; case .rightCommand: 54; case .rightControl: 62; case .fn: 63 } }
+    var flag: NSEvent.ModifierFlags { switch self { case .rightOption: .option; case .rightCommand: .command; case .rightControl: .control; case .fn: .function } }
+    var label: String { switch self { case .rightOption: "Right Option ⌥"; case .rightCommand: "Right Command ⌘"; case .rightControl: "Right Control ⌃"; case .fn: "Fn / Globe 🌐" } }
+    var short: String { switch self { case .rightOption: "right ⌥"; case .rightCommand: "right ⌘"; case .rightControl: "right ⌃"; case .fn: "fn" } }
+}
+
+/// Watches the chosen key everywhere on the Mac. macOS only delivers keys from other apps once Accessibility is allowed.
+final class Hotkey {
+    var choice: HotkeyChoice = .rightOption
+    var onDown: () -> Void = {}
+    var onUp: () -> Void = {}
+    var onEscape: () -> Void = {}
+    private var monitors: [Any] = []
+    private var isDown = false
+
+    func install() {
+        remove()
+        let handle: (NSEvent) -> Void = { [weak self] e in self?.handle(e) }
+        if let m = NSEvent.addGlobalMonitorForEvents(matching: [.flagsChanged, .keyDown], handler: handle) { monitors.append(m) }
+        if let m = NSEvent.addLocalMonitorForEvents(matching: [.flagsChanged, .keyDown], handler: { handle($0); return $0 }) { monitors.append(m) }
+    }
+
+    func remove() { monitors.forEach(NSEvent.removeMonitor); monitors = []; isDown = false }
+
+    private func handle(_ e: NSEvent) {
+        if e.type == .keyDown { if e.keyCode == 53 { onEscape() }; return }
+        guard e.keyCode == choice.keyCode else { return }
+        let down = e.modifierFlags.contains(choice.flag)
+        if down == isDown { return }
+        isDown = down
+        down ? onDown() : onUp()
+    }
+}
