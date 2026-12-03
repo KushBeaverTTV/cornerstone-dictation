@@ -150,7 +150,8 @@ class BubbleService : AccessibilityService() {
             findFocus(AccessibilityNodeInfo.FOCUS_INPUT)?.let { if (usable(it)) return it }
             val roots = ArrayList<AccessibilityNodeInfo>()
             rootInActiveWindow?.let { roots.add(it) }
-            for (w in windows) if (w.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION) w.root?.let { roots.add(it) }
+            // Only the window with input focus: in split screen the other pane keeps a "focused" field of its own.
+            for (w in windows) if (w.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION && w.isFocused) w.root?.let { roots.add(it) }
             for (r in roots) r.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)?.let { if (usable(it)) return it }
             for (r in roots) {
                 val queue = ArrayDeque<AccessibilityNodeInfo>(); queue.add(r)
