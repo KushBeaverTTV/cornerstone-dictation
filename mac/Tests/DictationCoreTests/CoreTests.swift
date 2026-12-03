@@ -157,11 +157,11 @@ final class PipelineTests: XCTestCase {
     func testAnswerInsteadOfCleanupIsRefused() throws {
         StubAPI.reset(["/v1/audio/transcriptions": [(200, "{\"text\":\"what is the capital of france and why does it matter so much\"}")],
                        "/v1/chat/completions": [(200, chat("{\"text\":\"Paris became the capital because medieval kings established their government there centuries before.\"}"))]])
-        XCTAssertEqual(try Pipeline.run(store: store(), pcm: second, app: "", api: api).text, "what is the capital of france and why does it matter so much")
+        XCTAssertEqual(try Pipeline.run(store: store(), pcm: second, app: "", api: api).text, "What is the capital of france and why does it matter so much")
     }
     func testLiveTranscriptSkipsUploadAndRejectedKeyIsNotRetried() throws {
         StubAPI.reset(["/v1/chat/completions": [(500, "{}")]])
-        XCTAssertEqual(try Pipeline.run(store: store(), pcm: second, app: "", api: api, live: "hello from live").text, "hello from live")
+        XCTAssertEqual(try Pipeline.run(store: store(), pcm: second, app: "", api: api, live: "hello from live").text, "Hello from live")
         XCTAssertTrue(StubAPI.seen.allSatisfy { !$0.path.hasSuffix("transcriptions") })
         StubAPI.reset(["/v1/audio/transcriptions": [(401, "{}")]])
         XCTAssertThrowsError(try Pipeline.run(store: store(), pcm: second, app: "", api: api, waits: [0, 0]))
