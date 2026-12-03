@@ -355,6 +355,8 @@ private fun SettingsTab(store: Store, changed: () -> Unit) {
     var history by remember { mutableStateOf(store.keepHistory) }
     var haptics by remember { mutableStateOf(store.haptics) }
     var nearby by remember { mutableStateOf(store.useNearby) }
+    var live by remember { mutableStateOf(store.live) }
+    var autoStop by remember { mutableStateOf(store.autoStop) }
     var stt by remember { mutableStateOf(store.sttModel) }
     var pol by remember { mutableStateOf(store.polishModel) }
     var lang by remember { mutableStateOf(store.language) }
@@ -381,6 +383,7 @@ private fun SettingsTab(store: Store, changed: () -> Unit) {
                             try {
                                 val account = Mistral(saved).inspectAccount()
                                 val selected = account.bestOfflineSpeech(store.sttModel)
+                                account.speechModels.firstOrNull { it.contains("realtime", true) }?.let { store.liveModel = it }
                                 Triple(true, account.message(selected), selected)
                             } catch (e: Mistral.ApiError) { Triple(false, e.message ?: "Mistral error.", null) }
                             catch (e: IOException) { Triple(false, "Could not reach Mistral. Check the connection.", null) }
@@ -401,6 +404,8 @@ private fun SettingsTab(store: Store, changed: () -> Unit) {
     Card {
         Label("Behavior")
         Toggle("Clean up with Mistral", "Fix mis-hearings and punctuation after transcribing.", polish) { polish = it; store.polish = it }
+        Toggle("Live transcription", "Transcribes while you talk and shows the words beside the mic, so the text lands sooner. Off sends the recording when you stop, with the speech model below.", live) { live = it; store.live = it }
+        Toggle("Send when I stop talking", "Sends the take after two seconds of silence. You can still tap to send.", autoStop) { autoStop = it; store.autoStop = it }
         Toggle("Hold to talk", "Off: tap the mic to start, tap again to send.", hold) { hold = it; store.holdToTalk = it }
         Toggle("Remove um and uh", null, fillers) { fillers = it; store.fillers = it }
         Toggle("\"New paragraph\" makes a break", null, breaks) { breaks = it; store.spokenBreaks = it }

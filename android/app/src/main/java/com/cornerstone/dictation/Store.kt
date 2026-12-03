@@ -32,6 +32,11 @@ class Store(context: Context) {
             prefs.edit().remove("api_key").putString("api_key_enc", sealed).apply()
         }
     var sttModel: String get() = str("stt_model", "voxtral-mini-transcribe-3"); set(v) = set("stt_model", v.trim())
+    var liveModel: String get() = str("live_model", "voxtral-mini-transcribe-realtime-3"); set(v) = set("live_model", v.trim())
+    /** Transcribe while talking, with the words shown beside the mic. Falls back to sending the recording. */
+    var live: Boolean get() = flag("live", true); set(v) = set("live", v)
+    /** Send the take by itself after about two seconds of silence. */
+    var autoStop: Boolean get() = flag("auto_stop", false); set(v) = set("auto_stop", v)
     var polishModel: String get() = str("polish_model", "mistral-small-latest"); set(v) = set("polish_model", v.trim())
     var language: String get() = str("language", "en"); set(v) = set("language", v.trim())
     var polish: Boolean get() = flag("polish", true); set(v) = set("polish", v)

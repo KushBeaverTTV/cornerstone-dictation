@@ -49,6 +49,10 @@ class BubbleService : AccessibilityService() {
     private var state = State.IDLE
     private var recorder: Recorder? = null
     private var startedAt = 0L
+    private var live: Live? = null
+    private var partial = ""       // words heard so far in the realtime session
+    private var spoke = false      // a voice was heard in this take
+    private var lastVoiceAt = 0L
     private var job = 0  // bumped on cancel so a late result is dropped
     private var targetApp = ""
     private var target: AccessibilityNodeInfo? = null  // the field the current take is for
@@ -58,8 +62,12 @@ class BubbleService : AccessibilityService() {
     private val tick = object : Runnable {
         override fun run() {
             if (state != State.RECORDING) return
-            val s = (System.currentTimeMillis() - startedAt) / 1000
-            label?.text = "%d:%02d".format(s / 60, s % 60); label?.visibility = View.VISIBLE
+            val now = System.currentTimeMillis()
+            if (store.autoStop && spoke && now - lastVoiceAt > 2000) { finish(); return }
+            val s = (now - startedAt) / 1000
+            // The words as they are heard, or the clock until the first one arrives.
+            label?.text = if (partial.isBlank()) "%d:%02d".format(s / 60, s % 60) else (if (partial.length > 90) "…" else "") + partial.takeLast(90).trimStart()
+            label?.visibility = View.VISIBLE
             ui.postDelayed(this, 500)
         }
     }
@@ -209,15 +217,24 @@ class BubbleService : AccessibilityService() {
 
     private fun start() {
         blocker()?.let { say(it); openApp(); return }
-        lateinit var r: Recorder
-        r = Recorder(
-            onLevel = { level -> ui.post { if (state == State.RECORDING) mic?.level = level } },
-            // Ten minutes is the cap: send what was said rather than keep "listening" to nothing.
-            onLimit = { ui.post { if (state == State.RECORDING && recorder === r) finish() } },
-        )
-        if (!r.start()) { say("The microphone is busy or blocked"); return }
         target = focusedField()
         targetApp = target?.packageName?.toString() ?: ""
+        partial = ""; spoke = false
+        val session = if (!store.live) null else {
+            val (before, after) = if (store.useNearby) nearbyText(target) else "" to ""
+            Live(store.apiKey, store.liveModel, store.language, TextRules.biasTerms(store.vocabulary, store.replacements, "$before $after"),
+                onPartial = { text -> ui.post { if (state == State.RECORDING && live != null) { partial = text; spoke = true; lastVoiceAt = System.currentTimeMillis() } } })
+        }
+        lateinit var r: Recorder
+        r = Recorder(
+            onLevel = { level -> ui.post { if (state == State.RECORDING) { mic?.level = level; if (level > 0.05f) { spoke = true; lastVoiceAt = System.currentTimeMillis() } } } },
+            // Ten minutes is the cap: send what was said rather than keep "listening" to nothing.
+            onLimit = { ui.post { if (state == State.RECORDING && recorder === r) finish() } },
+            onChunk = { pcm, n -> session?.send(pcm, n) },
+        )
+        if (!r.start()) { say("The microphone is busy or blocked"); target = null; return }
+        session?.start()
+        live = session
         recorder = r; state = State.RECORDING; startedAt = System.currentTimeMillis()
         render(); ui.removeCallbacks(clearLabel); ui.post(tick)
     }
@@ -230,7 +247,8 @@ class BubbleService : AccessibilityService() {
         val app = target?.packageName?.toString() ?: targetApp
         // Kept on disk until it has been typed, so a dead connection or a killed app does not cost the take.
         store.savePending(pcm, app)
-        process(pcm, app)
+        val session = live; live = null
+        process(pcm, app, session)
     }
 
     /** Sends the take that could not be sent earlier. It goes to the field in focus now. */
@@ -240,12 +258,16 @@ class BubbleService : AccessibilityService() {
         process(pcm, app)
     }
 
-    private fun process(pcm: ByteArray, app: String) {
+    private fun process(pcm: ByteArray, app: String, session: Live? = null) {
         state = State.WORKING; render(); say(null)
         val mine = ++job
         val (before, after) = if (store.useNearby) nearbyText(target) else "" to ""
         Thread {
-            val result = try { Result.success(Pipeline.run(store, pcm, app, nearby = before + " " + after, before = before)) } catch (e: Exception) { Result.failure(e) }
+            val result = try {
+                // The realtime words are normally a moment behind the voice; if they are not here soon the recording is sent instead.
+                val words = if (pcm.size >= Recorder.RATE * 2 * 0.4) session?.finish(4000) else { session?.close(); null }
+                Result.success(Pipeline.run(store, pcm, app, nearby = before + " " + after, before = before, live = words))
+            } catch (e: Exception) { Result.failure(e) }
             ui.post {
                 if (mine != job || state != State.WORKING) return@post
                 state = State.IDLE; render()
@@ -286,6 +308,7 @@ class BubbleService : AccessibilityService() {
     private fun cancel() {
         job++
         store.clearPending()
+        live?.close(); live = null
         recorder?.stop(); recorder = null
         if (state != State.IDLE) { state = State.IDLE; render(); say(null) }
         target = null
