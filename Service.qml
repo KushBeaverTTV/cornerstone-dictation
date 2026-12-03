@@ -25,6 +25,7 @@ Item {
   property bool soundsOn: true
   property string styleName: "natural"
   property string engineName: "local"
+  property var styleNames: []
   property string micLabel: ""
 
   readonly property bool recording: state === "recording"
@@ -133,6 +134,7 @@ Item {
           service.polishOn = d.polish !== false
           service.soundsOn = d.sounds !== false
           service.styleName = String(d.style || "natural").slice(0, 32)
+          service.styleNames = d.styles && typeof d.styles === "object" ? Object.keys(d.styles) : []
           service.engineName = String(d.stt_engine || "local").slice(0, 32)
           service.micLabel = String(d.mic_label || "").slice(0, 80)
         } catch (e) {}
@@ -157,6 +159,7 @@ Item {
   function emergencyStop() { exec(["omarchy-dictation-cornerstone", "panic"], true) }
   function retryLast() { exec(["omarchy-dictation-cornerstone", "retry"], true) }
   function copyLast() { if (lastText.length > 0) exec(["omarchy-dictation-cornerstone", "copy-last"], false) }
+  function openDashboard() { exec(["cornerstone-dictation-open"], false) }
   function openKeyFile() { exec(["xdg-open", configDir + "/api_key"], false) }
   function openConfig() { exec(["xdg-open", configDir + "/config.json"], false) }
   function openLog() {
@@ -172,8 +175,9 @@ Item {
   }
 
   function cycleStyle() {
-    var order = ["natural", "chat", "email", "code"]
-    var i = order.indexOf(styleName)
+    var order = styleNames.length > 0 ? styleNames : ["natural", "chat", "email", "code"]
+    // styleName is cut to 32 characters for display; compare the same way.
+    var i = order.map(function(n) { return String(n).slice(0, 32) }).indexOf(styleName)
     var next = order[(i < 0 ? 0 : i + 1) % order.length]
     exec(["omarchy-dictation-cornerstone", "style", next], true)
   }
@@ -196,6 +200,7 @@ Item {
     function start(): string { service.dictateStart(); return "starting" }
     function stop(): string { service.dictateStop(); return "stopping" }
     function panic(): string { service.emergencyStop(); return "emergency stop" }
+    function dashboard(): string { service.openDashboard(); return "dashboard" }
     function refresh(): string { service.probeStatus(); service.refreshConfig(); return "ok" }
   }
 }

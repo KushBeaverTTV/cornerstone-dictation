@@ -69,6 +69,7 @@ Panel {
     if (recording) rows.push({ id: "stop", label: "Stop listening" })
     else if (processing) rows.push({ id: "busy", label: "Working… (wait)" })
     else rows.push({ id: "start", label: "Start dictation" })
+    rows.push({ id: "dash", label: "Open dashboard (history, dictionary, settings)" })
     rows.push({ id: "polish", label: polishOn ? "Polish: ON (tap to disable)" : "Polish: OFF (tap to enable)" })
     rows.push({ id: "style", label: "Style: " + styleName + " (tap to cycle)" })
     rows.push({ id: "engine", label: "Engine: " + engineText + " (tap to cycle)" })
@@ -95,6 +96,7 @@ Panel {
     if (!service || id === "busy") return
     if (id === "start") { service.dictateStart(); root.close() }
     else if (id === "stop") service.dictateStop()
+    else if (id === "dash") { service.openDashboard(); root.close() }
     else if (id === "polish") service.polishToggle()
     else if (id === "style") service.cycleStyle()
     else if (id === "engine") service.cycleEngine()
@@ -249,7 +251,7 @@ Panel {
             }
             Text {
               textFormat: Text.PlainText
-              text: root.engineName === "qwen" ? "Local Qwen · Whisper check" : "Local Whisper · Mistral fallback"
+              text: root.engineName === "mistral" ? "Mistral Voxtral" : root.engineName === "qwen" ? "Local Qwen · Whisper check" : "Local Whisper · Mistral fallback"
               color: root.muted
               font.family: root.fontFamily
               font.pixelSize: Style.font.caption
