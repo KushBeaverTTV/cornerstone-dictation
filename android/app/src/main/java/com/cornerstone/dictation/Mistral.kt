@@ -82,7 +82,7 @@ class Mistral(private val key: String, private val base: String = "https://api.m
             c.outputStream.use { it.write(payload.toString().toByteArray()) }
             val content = read(c).optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("message")?.optString("content") ?: ""
             // A reply that is not the asked-for object is refused: the caller types what was heard.
-            val text = try { JSONObject(content).optString("text") } catch (e: Exception) { "" }
+            val text = try { JSONObject(content).let { if (it.isNull("text")) "" else it.optString("text") } } catch (e: Exception) { "" }
             return text.replace(Regex("</?(transcript|already_written)>"), "").trim()
         } finally { c.disconnect() }
     }
