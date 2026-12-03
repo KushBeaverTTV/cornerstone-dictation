@@ -196,7 +196,8 @@ import DictationCore
                 switch result {
                 case .success(let take):
                     store.addTake(take)
-                    if Typer.insert(take.text) { self.say(nil) } else { self.say("Copied. Press ⌘V to paste. Allow Accessibility to have it typed for you.") }
+                    if Typer.insert(take.text) { self.say(nil) }
+                    else { self.say(Typer.trusted ? "No text field in front. Copied: press ⌘V to paste." : "Copied. Press ⌘V to paste. Allow Accessibility to have it typed for you.") }
                     // Only now that the text is in the field or on the clipboard is the recording no longer needed.
                     store.clearPending(); self.hasPending = false
                 case .failure(let e):
