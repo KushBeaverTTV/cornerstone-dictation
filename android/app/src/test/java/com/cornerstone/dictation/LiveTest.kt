@@ -76,4 +76,11 @@ class LiveTest {
         slow.start(); Thread.sleep(300); slow.send(ByteArray(4000), 4000)
         assertNull(slow.finish(400))
     }
+
+    @Test fun aKeyThatCannotGoInAHeaderFailsTheSessionWithoutThrowing() {
+        val live = Live("bad\u200Bkey", "m", "", emptyList(), base)
+        live.start()
+        assertTrue(live.failed)
+        assertNull(live.finish(100))
+    }
 }

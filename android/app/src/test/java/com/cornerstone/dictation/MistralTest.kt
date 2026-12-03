@@ -65,6 +65,8 @@ class MistralTest {
     }
 
     @Test fun polishWithoutContextSendsNoContextBlockAndRefusesAReplyThatIsNotTheObject() {
+        chatReply = "{\"text\": null}"
+        assertEquals("", Mistral("good-key", base).polish("hello", "m", "SYSTEM", "chat", "Short.", ""))
         chatReply = "Sure! Here is the cleaned text: Hello."
         assertEquals("", Mistral("good-key", base).polish("hello", "m", "SYSTEM", "chat", "Short.", ""))
         assertEquals("Style: chat. Short.\n\n<transcript>\nhello\n</transcript>", chat.getJSONArray("messages").getJSONObject(1).getString("content"))
