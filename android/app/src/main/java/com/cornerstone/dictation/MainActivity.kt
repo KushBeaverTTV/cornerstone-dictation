@@ -45,6 +45,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -95,7 +96,7 @@ private fun micGranted(c: Context) = c.checkSelfPermission(Manifest.permission.R
 
 @Composable
 private fun App(store: Store) {
-    var tab by remember { mutableIntStateOf(0) }
+    var tab by rememberSaveable { mutableIntStateOf(0) }
     // Bumped whenever the screen comes back, so setup state and history are read again.
     var refresh by remember { mutableIntStateOf(0) }
     val owner = LocalLifecycleOwner.current
@@ -264,24 +265,28 @@ private fun History(store: Store, refresh: Int, changed: () -> Unit) {
 }
 
 @Composable
-private fun Editor(title: String, help: String, initial: String, save: (String) -> Unit) {
-    var text by remember { mutableStateOf(initial) }
-    var saved by remember { mutableStateOf(true) }
+private fun Editor(title: String, help: String, initial: String, save: (String) -> Boolean) {
+    // Saveable, so a draft survives rotation. [save] returns false when it refused the text.
+    var text by rememberSaveable(title) { mutableStateOf(initial) }
+    var saved by rememberSaveable(title) { mutableStateOf(true) }
     Label(title)
     Text(help, color = Muted, fontSize = 13.sp)
     Field(text, { text = it; saved = false }, Modifier.fillMaxWidth(), lines = 5, mono = true)
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Btn("Save", primary = !saved) { save(text); saved = true }
+        Btn("Save", primary = !saved) { saved = save(text) }
         Text(if (saved) "Saved" else "Not saved", color = if (saved) Muted else Signal, fontSize = 12.sp)
     }
 }
 
+/** Lines that are meant as entries: not blank, not a # comment. */
+private fun entryLines(text: String) = text.lines().count { it.isNotBlank() && !it.trimStart().startsWith("#") }
+
 @Composable
 private fun Words(store: Store) {
     Title("Words", "Spellings, fixes and spoken shortcuts.")
-    Editor("Vocabulary", "Names and terms to spell your way, separated by commas.", store.vocabulary) { store.vocabulary = it }
-    Editor("Corrections", "One per line:  what it types => what it should be", store.replacements) { store.replacements = it }
-    Editor("Snippets", "One per line:  what you say => what gets typed. \\n makes a line break.", store.snippets) { store.snippets = it }
+    Editor("Vocabulary", "Names and terms to spell your way, separated by commas.", store.vocabulary) { store.vocabulary = it; true }
+    Editor("Corrections", "One per line:  what it types => what it should be", store.replacements) { store.replacements = it; true }
+    Editor("Snippets", "One per line:  what you say => what gets typed. \\n makes a line break.", store.snippets) { store.snippets = it; true }
 }
 
 @Composable
@@ -296,23 +301,32 @@ private fun Styles(store: Store) {
     }
     Editor("Styles", "One per line:  name => how to write in this style", store.styles.joinToString("\n") { "${it.first} => ${it.second}" }) { text ->
         val parsed = TextRules.parsePairs(text)
-        if (parsed.isEmpty()) { error = "Keep at least one style." ; return@Editor }
-        error = ""
+        val orphan = store.appRules.firstOrNull { rule -> parsed.none { it.first == rule.second } }
+        error = when {
+            parsed.isEmpty() -> "Keep at least one style. Not saved."
+            parsed.size != entryLines(text) -> "Every line needs the form  name => instruction. Not saved."
+            orphan != null -> "The app rule \"${orphan.first}\" still uses the style ${orphan.second}. Change that rule first. Not saved."
+            else -> ""
+        }
+        if (error.isNotEmpty()) return@Editor false
         store.styles = parsed; names = parsed.map { it.first }
         if (default !in names) { default = names.first(); store.defaultStyle = default }
+        true
     }
     Editor("App rules", "One per line:  part of the app's package name => style. First match wins. Example:  discord|whatsapp => chat", store.appRules.joinToString("\n") { "${it.first} => ${it.second}" }) { text ->
         val parsed = TextRules.parsePairs(text)
         val unknown = parsed.firstOrNull { it.second !in names }
         val broken = parsed.firstOrNull { try { Regex(it.first); false } catch (e: Exception) { true } }
         error = when {
+            parsed.size != entryLines(text) -> "Every line needs the form  pattern => style, with a pattern of two or more characters. Not saved."
             unknown != null -> "\"${unknown.first}\" names a style that does not exist: ${unknown.second}. Not saved."
             broken != null -> "\"${broken.first}\" is not a valid pattern. Not saved."
             else -> { store.appRules = parsed; "" }
         }
+        error.isEmpty()
     }
     if (error.isNotEmpty()) Text(error, color = Danger, fontSize = 13.sp)
-    Editor("Cleanup instructions", "The full instructions given to the cleanup model.", store.polishSystem) { store.polishSystem = it }
+    Editor("Cleanup instructions", "The full instructions given to the cleanup model.", store.polishSystem) { store.polishSystem = it; true }
 }
 
 @Composable
