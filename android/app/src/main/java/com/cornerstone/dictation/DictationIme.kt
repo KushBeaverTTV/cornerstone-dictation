@@ -164,7 +164,12 @@ class DictationIme : InputMethodService() {
 
     private fun start() {
         blocker()?.let { openApp(); return }
-        val r = Recorder { level -> ui.post { if (state == State.RECORDING) { val s = 1f + minOf(level * 1.5f, 0.25f); mic?.scaleX = s; mic?.scaleY = s } } }
+        lateinit var r: Recorder
+        r = Recorder(
+            onLevel = { level -> ui.post { if (state == State.RECORDING) { val s = 1f + minOf(level * 1.5f, 0.25f); mic?.scaleX = s; mic?.scaleY = s } } },
+            // Ten minutes is the cap: send what was said rather than keep "listening" to nothing.
+            onLimit = { ui.post { if (state == State.RECORDING && recorder === r) finish() } },
+        )
         if (!r.start()) { render("The microphone is busy or blocked"); return }
         recorder = r; state = State.RECORDING; startedAt = System.currentTimeMillis()
         render(); ui.post(tick)

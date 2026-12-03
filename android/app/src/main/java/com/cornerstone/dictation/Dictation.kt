@@ -8,7 +8,7 @@ import java.io.ByteArrayOutputStream
 import kotlin.math.abs
 
 /** Records 16 kHz mono PCM from the microphone into memory until stopped or [MAX_SECONDS] is reached. */
-class Recorder(private val onLevel: (Float) -> Unit) {
+class Recorder(private val onLevel: (Float) -> Unit, private val onLimit: () -> Unit = {}) {
     @Volatile private var running = false
     private var thread: Thread? = null
     private val pcm = ByteArrayOutputStream()
@@ -38,6 +38,7 @@ class Recorder(private val onLevel: (Float) -> Unit) {
                     while (i + 1 < n) { peak = maxOf(peak, abs((buf[i + 1].toInt() shl 8) or (buf[i].toInt() and 0xff))); i += 2 }
                     onLevel(peak / 32768f)
                 }
+                if (running && pcm.size() >= RATE * 2 * MAX_SECONDS) onLimit()
             } finally {
                 try { rec.stop() } catch (e: Exception) { }
                 rec.release()
