@@ -390,7 +390,8 @@ private fun SettingsTab(store: Store, changed: () -> Unit) {
         }
         if (message.isNotEmpty()) Text(message, color = if (ok) Paper else Danger, fontSize = 13.sp)
         Text("Use a plan key created in Mistral under Code → Vibe Code CLI. Mistral ties that key to your Vibe budget. " +
-            "Cornerstone uses only this saved key and never falls back to a Studio or pay-as-you-go key. " +
+            "Mistral's model endpoint does not reveal key type, so Cornerstone can verify the key and its models, but not whether a different key came from Vibe or Studio. " +
+            "Cornerstone uses only this saved key and never falls back to another key. " +
             "The key stays in this app's private storage and is only sent to api.mistral.ai.", color = Muted, fontSize = 12.sp)
     }
     Card {
