@@ -51,6 +51,7 @@ class BubbleService : AccessibilityService() {
     private var startedAt = 0L
     private var job = 0  // bumped on cancel so a late result is dropped
     private var targetApp = ""
+    private var target: AccessibilityNodeInfo? = null  // the field the current take is for
 
     private val evaluate = Runnable { refreshVisibility() }
     private val clearLabel = Runnable { say(null) }
@@ -211,7 +212,8 @@ class BubbleService : AccessibilityService() {
             onLimit = { ui.post { if (state == State.RECORDING && recorder === r) finish() } },
         )
         if (!r.start()) { say("The microphone is busy or blocked"); return }
-        targetApp = focusedField()?.packageName?.toString() ?: ""
+        target = focusedField()
+        targetApp = target?.packageName?.toString() ?: ""
         recorder = r; state = State.RECORDING; startedAt = System.currentTimeMillis()
         render(); ui.removeCallbacks(clearLabel); ui.post(tick)
     }
@@ -220,7 +222,9 @@ class BubbleService : AccessibilityService() {
         val pcm = recorder?.stop() ?: return
         recorder = null; state = State.WORKING; render(); say(null)
         val mine = ++job
-        val app = focusedField()?.packageName?.toString() ?: targetApp
+        // The field in focus when the take is sent is where it goes, even if focus moves while Mistral works.
+        focusedField()?.let { target = it }
+        val app = target?.packageName?.toString() ?: targetApp
         Thread {
             val result = try { Result.success(Pipeline.run(store, pcm, app)) } catch (e: Exception) { Result.failure(e) }
             ui.post {
@@ -229,7 +233,9 @@ class BubbleService : AccessibilityService() {
                 result.onSuccess { take ->
                     // A full disk must not cost the take: typing matters more than the log.
                     try { store.addTake(take) } catch (e: Exception) { }
-                    if (!type(take.text)) {
+                    val field = target?.takeIf { it.refresh() && usable(it) } ?: focusedField()
+                    target = null
+                    if (field == null || !type(field, take.text)) {
                         copy(take.text)
                         say("Copied. Long-press the text field and paste.")
                     }
@@ -249,6 +255,7 @@ class BubbleService : AccessibilityService() {
         job++
         recorder?.stop(); recorder = null
         if (state != State.IDLE) { state = State.IDLE; render(); say(null) }
+        target = null
         refreshVisibility()
     }
 
@@ -256,32 +263,41 @@ class BubbleService : AccessibilityService() {
         try { (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("dictation", text)) } catch (e: Exception) { }
     }
 
-    /** Puts [text] at the cursor of the focused field, replacing a selection. false when the field would not take it. */
-    private fun type(text: String): Boolean {
-        val node = focusedField() ?: return false
-        node.refresh()
+    /** Puts [text] at the cursor of [node], replacing a selection. false when the field would not take it. */
+    private fun type(node: AccessibilityNodeInfo, text: String): Boolean {
+        val raw = node.text
+        // Before Android 8 an empty field reports its hint as its text and there is no way to tell.
+        val hintUnknown = android.os.Build.VERSION.SDK_INT < 26
         val showingHint = android.os.Build.VERSION.SDK_INT >= 26 && node.isShowingHintText
-        val current = if (showingHint) "" else node.text?.toString() ?: ""
+        val current = if (showingHint || hintUnknown) "" else raw?.toString() ?: ""
         var start = node.textSelectionStart
         var end = node.textSelectionEnd
-        if (start < 0 || end < 0 || start > current.length || end > current.length) { start = current.length; end = current.length }
+        val known = !hintUnknown && start >= 0 && end >= 0 && start <= current.length && end <= current.length
+        if (!known) { start = current.length; end = current.length }
         if (start > end) { val t = start; start = end; end = t }
-        // A space between the existing text and the dictation when they would otherwise run together.
-        val lead = if (start > 0 && !current[start - 1].isWhitespace() && text.isNotEmpty() && !text[0].isWhitespace()) " " else ""
-        val insert = lead + text
+        // Spaces where the dictation would otherwise run into the words around it.
+        val lead = if (known && start > 0 && !current[start - 1].isWhitespace() && text.isNotEmpty() && !text[0].isWhitespace()) " " else ""
+        val trail = if (known && end < current.length && current[end].isLetterOrDigit() && text.isNotEmpty() && !text.last().isWhitespace()) " " else ""
+        val insert = lead + text + trail
         val updated = current.substring(0, start) + insert + current.substring(end)
-        val set = node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
-            putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, updated)
-        })
-        if (set) {
-            val cursor = start + insert.length
-            node.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, Bundle().apply {
-                putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, cursor)
-                putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, cursor)
+        // Replacing the whole text would flatten formatting and can cut text off at a length limit;
+        // those fields get a paste, which the editor applies at the cursor itself.
+        val styled = raw is android.text.Spanned && raw.getSpans(0, raw.length, Any::class.java).isNotEmpty()
+        val limit = if (android.os.Build.VERSION.SDK_INT >= 21) node.maxTextLength else -1
+        val whole = !hintUnknown && !styled && (limit < 0 || updated.length <= limit)
+        if (whole) {
+            val set = node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
+                putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, updated)
             })
-            return true
+            if (set) {
+                val cursor = start + insert.length
+                node.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, Bundle().apply {
+                    putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, cursor)
+                    putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, cursor)
+                })
+                return true
+            }
         }
-        // Fields that refuse SET_TEXT usually still take a paste.
         copy(insert)
         return node.performAction(AccessibilityNodeInfo.ACTION_PASTE)
     }
