@@ -371,8 +371,10 @@ private fun SettingsTab(store: Store, changed: () -> Unit) {
             Btn("Save", primary = true) {
                 if (key.isBlank() || key.trim().any { it.isWhitespace() }) { ok = false; message = "That does not look like an API key." }
                 else {
-                    store.apiKey = key; saved = store.apiKey; key = ""
-                    ok = saved.isNotEmpty(); message = if (ok) "Key saved." else "This phone's keystore refused to store the key."; changed()
+                    store.apiKey = key
+                    ok = store.apiKey == key.trim()
+                    if (ok) { saved = store.apiKey; key = ""; message = "Key saved." } else message = "This phone's keystore refused to store the key."
+                    changed()
                 }
             }
             Btn("Test") {

@@ -28,7 +28,8 @@ class Store(context: Context) {
         }
         set(v) {
             val sealed = if (v.isBlank()) "" else Secret.seal(v.trim())
-            // No keystore, no saved key in the clear: the user is told it did not save.
+            // A key that could not be encrypted is not saved, and the one already saved stays.
+            if (v.isNotBlank() && sealed.isEmpty()) return
             prefs.edit().remove("api_key").putString("api_key_enc", sealed).apply()
         }
     var sttModel: String get() = str("stt_model", "voxtral-mini-transcribe-3"); set(v) = set("stt_model", v.trim())
