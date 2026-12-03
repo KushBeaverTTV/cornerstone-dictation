@@ -110,6 +110,8 @@ final class MistralTests: XCTestCase {
         XCTAssertThrowsError(try api().transcribe(wav: Data(), model: "m", language: "")) { XCTAssertEqual(($0 as? Mistral.ApiError)?.message, "Mistral rejected the key.") }
         StubAPI.reset(["/v1/audio/transcriptions": [(0, "")]])
         XCTAssertThrowsError(try api().transcribe(wav: Data(), model: "m", language: "")) { XCTAssertTrue($0 is Mistral.NetworkError) }
+        StubAPI.reset(["/v1/audio/transcriptions": [(200, "{\"usage\": {}}")]])
+        XCTAssertThrowsError(try api().transcribe(wav: Data(), model: "m", language: "")) { XCTAssertEqual(($0 as? Mistral.ApiError)?.message, "Mistral sent no transcript.") }
     }
     func testPolishAcceptsOnlyTheJSONObject() throws {
         StubAPI.reset(["/v1/chat/completions": [(200, chat("{\"text\": \"Hello there.\"}"))]])

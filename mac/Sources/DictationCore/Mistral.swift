@@ -63,7 +63,9 @@ public final class Mistral {
         r.httpMethod = "POST"
         r.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
         r.httpBody = body
-        return ((try send(r))["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        // An answer without a transcript is an error, not silence, so the take is kept.
+        guard let text = (try send(r))["text"] as? String else { throw ApiError(code: 200, message: "Mistral sent no transcript.") }
+        return text.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     /// Cleanup of a transcript in the given style. Returns the model's text, unchecked.
