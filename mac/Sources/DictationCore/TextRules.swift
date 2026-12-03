@@ -99,16 +99,20 @@ public enum TextRules {
     public static func shape(_ text: String, spokenBreaks: Bool, snippets: String) -> String {
         var t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if spokenBreaks {
-            t = paragraph.replace(t, with: "\n\n")
-            t = line.replace(t, with: "\n")
-            t = t.components(separatedBy: "\n").map { l -> String in
-                let s = l.trimmingCharacters(in: .whitespaces)
-                return s.isEmpty ? s : s.prefix(1).uppercased() + s.dropFirst()
-            }.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+            // A marker after each spoken break, so only the word after a break is capitalized and other lines keep their shape.
+            t = paragraph.replace(t, with: "\n\n\u{1}")
+            t = line.replace(t, with: "\n\u{1}")
+            var out = "", up = false
+            for ch in t {
+                if ch == "\u{1}" { up = true; continue }
+                out += up ? ch.uppercased() : String(ch)
+                up = false
+            }
+            t = out
         }
         let pairs = parsePairs(snippets)
         let bare = t.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: ".!?, ").union(.whitespacesAndNewlines))
-        if let hit = pairs.first(where: { $0.0.lowercased() == bare }) { return hit.1 }
+        if !bare.isEmpty, let hit = pairs.first(where: { $0.0.lowercased() == bare }) { return hit.1 }
         return replaceWholePhrases(t, pairs)
     }
 

@@ -52,7 +52,10 @@ final class TextRulesTests: XCTestCase {
         XCTAssertEqual(TextRules.clean("umbrella hummus", fillers: true, replacements: ""), "umbrella hummus")
     }
     func testShapeBreaksAndSnippets() {
-        XCTAssertEqual(TextRules.shape("hello new paragraph world new line again", spokenBreaks: true, snippets: ""), "Hello\n\nWorld\nAgain")
+        XCTAssertEqual(TextRules.shape("Hello new paragraph world new line again", spokenBreaks: true, snippets: ""), "Hello\n\nWorld\nAgain")
+        XCTAssertEqual(TextRules.shape("git status\n  ls -la", spokenBreaks: true, snippets: ""), "git status\n  ls -la")
+        XCTAssertEqual(TextRules.shape("New line.", spokenBreaks: true, snippets: ""), "\n")
+        XCTAssertEqual(TextRules.shape("Thanks new paragraph", spokenBreaks: true, snippets: ""), "Thanks\n\n")
         XCTAssertEqual(TextRules.shape("My address.", spokenBreaks: true, snippets: "my address => 1 Main St\\nSpringfield"), "1 Main St\nSpringfield")
         XCTAssertEqual(TextRules.shape("send it to my email please", spokenBreaks: false, snippets: "my email => a@b.co"), "send it to a@b.co please")
     }
