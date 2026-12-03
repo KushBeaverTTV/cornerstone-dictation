@@ -7,12 +7,6 @@ import DictationCore
     @StateObject private var dictator = Dictator.shared
 
     var body: some Scene {
-        Window("Cornerstone Dictation", id: "dashboard") {
-            Dashboard().environmentObject(dictator).frame(minWidth: 860, minHeight: 600)
-        }
-        .windowToolbarStyle(.unified)
-        .defaultSize(width: 980, height: 680)
-
         MenuBarExtra {
             MenuContent().environmentObject(dictator)
         } label: {
@@ -21,10 +15,31 @@ import DictationCore
     }
 }
 
+/// The dashboard window. Kept by the app itself so it can be opened at launch, from the Dock and from the menu bar.
+@MainActor final class DashboardWindow {
+    static let shared = DashboardWindow()
+    private var window: NSWindow?
+
+    func show() {
+        if window == nil {
+            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 980, height: 680),
+                             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
+            w.title = "Cornerstone Dictation"
+            w.toolbarStyle = .unified
+            w.isReleasedWhenClosed = false
+            w.contentViewController = NSHostingController(rootView: Dashboard().environmentObject(Dictator.shared).frame(minWidth: 860, minHeight: 560))
+            w.setContentSize(NSSize(width: 980, height: 680))
+            w.center()
+            w.setFrameAutosaveName("dashboard")
+            window = w
+        }
+        window?.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+    }
+}
+
 struct MenuContent: View {
     @EnvironmentObject var dictator: Dictator
-    @Environment(\.openWindow) private var openWindow
-
     var body: some View {
         Text(dictator.state == .recording ? "Listening…" : dictator.state == .working ? "Working…" : dictator.hint)
         Button(dictator.state == .recording ? "Stop and send" : dictator.hasPending ? "Send the unsent take" : "Start dictating") { dictator.toggle() }
@@ -33,7 +48,7 @@ struct MenuContent: View {
         Button("Copy last dictation") {
             if let last = dictator.store.history().last { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(last.text, forType: .string) }
         }
-        Button("Open Dashboard") { openWindow(id: "dashboard"); NSApp.activate(ignoringOtherApps: true) }
+        Button("Open Dashboard") { DashboardWindow.shared.show() }
         Divider()
         Button("Quit Cornerstone Dictation") { NSApp.terminate(nil) }.keyboardShortcut("q")
     }
@@ -48,7 +63,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             d.begin()
             pill = PillController(d)
             Demo.apply(d)
+            DashboardWindow.shared.show()
         }
+    }
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        Task { @MainActor in DashboardWindow.shared.show() }
+        return false
     }
     // Closing the dashboard leaves dictation running from the menu bar.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
