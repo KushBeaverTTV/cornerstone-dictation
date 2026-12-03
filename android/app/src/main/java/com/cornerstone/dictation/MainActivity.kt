@@ -369,7 +369,7 @@ private fun SettingsTab(store: Store, changed: () -> Unit) {
         Field(key, { key = it }, Modifier.fillMaxWidth(), hint = "Paste a new key", secret = true)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Btn("Save", primary = true) {
-                if (key.isBlank() || key.trim().any { it.isWhitespace() }) { ok = false; message = "That does not look like an API key." }
+                if (key.isBlank() || key.trim().any { it <= ' ' || it > '~' }) { ok = false; message = "That does not look like an API key." }
                 else {
                     store.apiKey = key
                     ok = store.apiKey == key.trim()
