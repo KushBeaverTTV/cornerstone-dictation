@@ -69,7 +69,15 @@ class Store(context: Context) {
     /** The audio of a take that could not be sent, kept in app-private storage until it is typed or discarded. */
     private val pendingFile = File(app.filesDir, "pending.pcm")
     val hasPending: Boolean get() = pendingFile.exists()
-    fun savePending(pcm: ByteArray, forApp: String) { try { pendingFile.writeBytes(pcm); set("pending_app", forApp) } catch (e: Exception) { } }
+    fun savePending(pcm: ByteArray, forApp: String) {
+        // Written beside the real file and renamed, so a full disk never leaves half a take to be sent as a whole one.
+        val part = File(app.filesDir, "pending.part")
+        try {
+            part.writeBytes(pcm)
+            if (!part.renameTo(pendingFile)) throw java.io.IOException("rename")
+            set("pending_app", forApp)
+        } catch (e: Exception) { part.delete() }
+    }
     fun loadPending(): Pair<ByteArray, String>? = try { if (pendingFile.exists()) pendingFile.readBytes() to str("pending_app", "") else null } catch (e: Exception) { null }
     fun clearPending() { pendingFile.delete() }
 
