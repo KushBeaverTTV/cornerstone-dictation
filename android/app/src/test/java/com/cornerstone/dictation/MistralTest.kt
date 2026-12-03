@@ -27,7 +27,8 @@ class MistralTest {
             val body = x.requestBody.readBytes()
             if (x.requestHeaders.getFirst("Authorization") != "Bearer good-key") return@createContext reply(x, 401, "{\"message\":\"Unauthorized\"}")
             when (x.requestURI.path) {
-                "/v1/models" -> reply(x, 200, "{\"data\":[{\"id\":\"voxtral-mini-transcribe-3\"},{\"id\":\"mistral-small-latest\"}]}")
+                "/v1/models" -> reply(x, 200, "{\"data\":[{\"id\":\"voxtral-mini-transcribe-3\"},{\"id\":\"voxtral-small-transcribe-3\"},{\"id\":\"voxtral-mini-transcribe-realtime-3\"},{\"id\":\"mistral-small-latest\"}]}")
+                "/v1/billing/budget" -> reply(x, 200, "{\"vibe_budget\":{\"initial_budget\":15,\"usage_percentage\":42.5,\"reset_at\":\"2027-01-01T00:00:00Z\"},\"api_budget\":{\"initial_budget\":7,\"usage_percentage\":1,\"reset_at\":\"2027-01-01T00:00:00Z\"}}")
                 "/v1/audio/transcriptions" -> { upload = body; uploadType = x.requestHeaders.getFirst("Content-Type"); reply(x, 200, "{\"text\":\" hello from the phone \"}") }
                 "/v1/chat/completions" -> { chat = JSONObject(String(body)); reply(x, 200, "{\"choices\":[{\"message\":{\"content\":\"<transcript>Hello from the phone.</transcript>\"}}]}") }
                 else -> reply(x, 404, "{}")
@@ -58,9 +59,14 @@ class MistralTest {
         assertEquals(0, chat.getInt("temperature"))
     }
 
-    @Test fun keyTestReportsGoodAndBadKeys() {
-        assertEquals("Key works. Voxtral speech models are available.", Mistral("good-key", base).test())
-        try { Mistral("bad-key", base).test(); fail("a bad key must be refused") }
+    @Test fun accountInspectionFindsModelsBudgetAndBestSpeechModel() {
+        val a = Mistral("good-key", base).inspectAccount()
+        assertEquals(listOf("voxtral-mini-transcribe-3", "voxtral-small-transcribe-3", "voxtral-mini-transcribe-realtime-3"), a.speechModels)
+        assertEquals("voxtral-small-transcribe-3", a.bestOfflineSpeech("missing"))
+        assertEquals("voxtral-mini-transcribe-3", a.bestOfflineSpeech("voxtral-mini-transcribe-3"))
+        assertEquals(42.5, a.vibe?.usedPercent ?: -1.0, 0.001)
+        assertTrue(a.message("voxtral-small-transcribe-3").contains("Vibe usage: 42.5%"))
+        try { Mistral("bad-key", base).inspectAccount(); fail("a bad key must be refused") }
         catch (e: Mistral.ApiError) { assertEquals(401, e.code); assertEquals("Mistral rejected the key.", e.message) }
     }
 }

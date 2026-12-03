@@ -74,18 +74,53 @@ class Mistral(private val key: String, private val base: String = "https://api.m
         } finally { c.disconnect() }
     }
 
-    /** Checks the key. Returns a sentence for the user; throws [ApiError] or IOException on failure. */
-    fun test(): String {
+    data class Budget(val initial: Double, val usedPercent: Double, val resetAt: String)
+    data class Account(val models: List<String>, val vibe: Budget?, val api: Budget?) {
+        val speechModels get() = models.filter { it.contains("voxtral", true) && it.contains("transcribe", true) }
+        fun bestOfflineSpeech(current: String): String? {
+            val offline = speechModels.filterNot { it.contains("realtime", true) }
+            if (current in offline) return current
+            return offline.firstOrNull { it.contains("small", true) }
+                ?: offline.firstOrNull { it.contains("mini", true) }
+                ?: offline.firstOrNull()
+        }
+        fun message(selected: String?): String {
+            val speech = if (speechModels.isEmpty()) "No Voxtral speech model is exposed to this key."
+                else "Speech: " + speechModels.take(5).joinToString(", ")
+            val budget = vibe?.let { " Vibe usage: ${formatPercent(it.usedPercent)}%, resets ${it.resetAt.take(10)}." }
+                ?: " Vibe budget detail is not exposed to this key."
+            val choice = selected?.let { " Using $it." } ?: ""
+            return "Vibe plan key works.$budget $speech$choice"
+        }
+    }
+
+    /** Models exposed to this key, plus budgets when it has the billing permission. */
+    fun inspectAccount(): Account {
         val c = open("/models", 15_000)
-        try {
+        val ids = try {
             val data = read(c).optJSONArray("data") ?: JSONArray()
-            val ids = (0 until data.length()).map { data.optJSONObject(it)?.optString("id") ?: "" }
-            return if (ids.any { it.contains("voxtral") }) "Key works. Voxtral speech models are available."
-            else "Key works, but this plan lists no Voxtral speech model."
+            (0 until data.length()).mapNotNull { data.optJSONObject(it)?.optString("id")?.takeIf(String::isNotEmpty) }
         } finally { c.disconnect() }
+        var vibe: Budget? = null
+        var api: Budget? = null
+        val b = open("/billing/budget", 15_000)
+        try {
+            val json = read(b)
+            vibe = parseBudget(json.optJSONObject("vibe_budget"))
+            api = parseBudget(json.optJSONObject("api_budget"))
+        } catch (e: ApiError) {
+            // Most inference keys cannot read Organization billing. The key itself still works.
+            if (e.code !in listOf(401, 403, 404)) throw e
+        } finally { b.disconnect() }
+        return Account(ids, vibe, api)
     }
 
     companion object {
+        private fun parseBudget(o: JSONObject?): Budget? = o?.let {
+            Budget(it.optDouble("initial_budget"), it.optDouble("usage_percentage"), it.optString("reset_at"))
+        }
+        private fun formatPercent(x: Double) = if (x == x.toInt().toDouble()) x.toInt().toString() else "%.1f".format(x)
+
         /** Terms from the dictionary text: comma or line separated, # comments skipped, at most 100. */
         fun vocabularyTerms(text: String): List<String> = text.lines()
             .filterNot { it.trimStart().startsWith("#") }

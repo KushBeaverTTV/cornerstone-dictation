@@ -374,18 +374,24 @@ private fun SettingsTab(store: Store, changed: () -> Unit) {
                     ok = true; message = "Asking Mistral..."
                     scope.launch {
                         val r = withContext(Dispatchers.IO) {
-                            try { true to Mistral(saved).test() }
-                            catch (e: Mistral.ApiError) { false to (e.message ?: "Mistral error.") }
-                            catch (e: IOException) { false to "Could not reach Mistral. Check the connection." }
+                            try {
+                                val account = Mistral(saved).inspectAccount()
+                                val selected = account.bestOfflineSpeech(store.sttModel)
+                                Triple(true, account.message(selected), selected)
+                            } catch (e: Mistral.ApiError) { Triple(false, e.message ?: "Mistral error.", null) }
+                            catch (e: IOException) { Triple(false, "Could not reach Mistral. Check the connection.", null) }
                         }
                         ok = r.first; message = r.second
+                        r.third?.let { stt = it; store.sttModel = it }
                     }
                 }
             }
             if (saved.isNotEmpty()) Btn("Remove", danger = true) { store.apiKey = ""; saved = ""; ok = true; message = "Key removed."; changed() }
         }
         if (message.isNotEmpty()) Text(message, color = if (ok) Paper else Danger, fontSize = 13.sp)
-        Text("The key stays in this app's private storage and is only sent to api.mistral.ai.", color = Muted, fontSize = 12.sp)
+        Text("Use a plan key created in Mistral under Code → Vibe Code CLI. Mistral ties that key to your Vibe budget. " +
+            "Cornerstone uses only this saved key and never falls back to a Studio or pay-as-you-go key. " +
+            "The key stays in this app's private storage and is only sent to api.mistral.ai.", color = Muted, fontSize = 12.sp)
     }
     Card {
         Label("Behavior")
