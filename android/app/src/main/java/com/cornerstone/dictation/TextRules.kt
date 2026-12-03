@@ -86,12 +86,24 @@ object TextRules {
         return if (default in styles) default else styles.firstOrNull() ?: "natural"
     }
 
-    /** The polish model must return the same dictation, not an answer or an essay. */
-    fun polishIsSane(raw: String, polished: String): Boolean {
+    /**
+     * The polish model must return the same dictation, not an answer or an essay:
+     * about the same length (shorter is fine, corrections drop words), and mostly words that were said.
+     * [known] is text whose words may appear without having been heard, such as the dictionary.
+     */
+    fun polishIsSane(raw: String, polished: String, known: String = ""): Boolean {
         val r = words(raw); val p = words(polished)
         if (p == 0) return false
         if (r <= 3) return p <= 12
-        return p >= r * 0.5 && p <= r * 1.6 + 6
+        if (p < r * 0.3 || p > r * 1.6 + 6) return false
+        fun content(t: String) = Regex("\\p{L}{4,}").findAll(t.lowercase()).map { it.value }.toList()
+        val said = (content(raw) + content(known)).toSet()
+        val out = content(polished)
+        if (out.size < 5) return true
+        // A word counts as said when it shares its first four letters with one that was: "wanna" and "wanted", "ship" and "shipping".
+        val stems = said.map { it.take(4) }.toSet()
+        val fresh = out.count { it !in said && it.take(4) !in stems }
+        return fresh <= out.size * 0.35
     }
 
     data class Take(

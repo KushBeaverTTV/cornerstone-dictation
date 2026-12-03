@@ -67,8 +67,8 @@ object Pipeline {
     class TooShort : Exception("Nothing recorded. Hold the mic a little longer.")
     class Silent : Exception("Did not hear anything.")
 
-    /** [nearby] is the text around the cursor, or empty when the user has not allowed reading it. */
-    fun run(store: Store, pcm: ByteArray, app: String, base: String? = null, nearby: String = ""): TextRules.Take {
+    /** [nearby] is the text around the cursor and [before] the part ahead of it; both empty when the user has not allowed reading it. */
+    fun run(store: Store, pcm: ByteArray, app: String, base: String? = null, nearby: String = "", before: String = ""): TextRules.Take {
         val seconds = pcm.size / 2.0 / Recorder.RATE
         if (seconds < 0.4) throw TooShort()
         val api = if (base == null) Mistral(store.apiKey) else Mistral(store.apiKey, base)
@@ -84,8 +84,8 @@ object Pipeline {
         if (store.polish) {
             // A failed or implausible cleanup must not cost the take: type what was heard.
             try {
-                val out = api.polish(raw, store.polishModel, store.polishSystem, style, styles.firstOrNull { it.first == style }?.second ?: "", store.vocabulary)
-                if (TextRules.polishIsSane(raw, out)) text = out
+                val out = api.polish(raw, store.polishModel, store.polishSystem, style, styles.firstOrNull { it.first == style }?.second ?: "", store.vocabulary, before)
+                if (TextRules.polishIsSane(raw, out, store.vocabulary + " " + store.replacements)) text = out
             } catch (e: Exception) { }
         }
         val t2 = System.currentTimeMillis()
