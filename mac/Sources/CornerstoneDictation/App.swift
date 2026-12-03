@@ -1,0 +1,98 @@
+import SwiftUI
+import AppKit
+import DictationCore
+
+@main struct CornerstoneApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) var delegate
+    @StateObject private var dictator = Dictator.shared
+
+    var body: some Scene {
+        Window("Cornerstone Dictation", id: "dashboard") {
+            Dashboard().environmentObject(dictator).frame(minWidth: 860, minHeight: 600)
+        }
+        .windowToolbarStyle(.unified)
+        .defaultSize(width: 980, height: 680)
+
+        MenuBarExtra {
+            MenuContent().environmentObject(dictator)
+        } label: {
+            Image(systemName: dictator.state == .recording ? "waveform.circle.fill" : dictator.hasPending ? "waveform.badge.exclamationmark" : "waveform")
+        }
+    }
+}
+
+struct MenuContent: View {
+    @EnvironmentObject var dictator: Dictator
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Text(dictator.state == .recording ? "Listening…" : dictator.state == .working ? "Working…" : dictator.hint)
+        Button(dictator.state == .recording ? "Stop and send" : dictator.hasPending ? "Send the unsent take" : "Start dictating") { dictator.toggle() }
+        if dictator.hasPending && dictator.state == .idle { Button("Discard the unsent take") { dictator.discard() } }
+        Divider()
+        Button("Copy last dictation") {
+            if let last = dictator.store.history().last { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(last.text, forType: .string) }
+        }
+        Button("Open Dashboard") { openWindow(id: "dashboard"); NSApp.activate(ignoringOtherApps: true) }
+        Divider()
+        Button("Quit Cornerstone Dictation") { NSApp.terminate(nil) }.keyboardShortcut("q")
+    }
+}
+
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    private var pill: PillController?
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        Task { @MainActor in
+            let d = Dictator.shared
+            d.begin()
+            pill = PillController(d)
+            Demo.apply(d)
+        }
+    }
+    // Closing the dashboard leaves dictation running from the menu bar.
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+}
+
+/// Launch options used for screenshots: `--page words`, `--pill recording|working|kept`, `--seed` for sample history.
+@MainActor enum Demo {
+    static var page: Page {
+        let args = CommandLine.arguments
+        if let i = args.firstIndex(of: "--page"), i + 1 < args.count, let p = Page(rawValue: args[i + 1]) { return p }
+        return .home
+    }
+    static func apply(_ d: Dictator) {
+        let args = CommandLine.arguments
+        guard d.demo else { return }
+        if args.contains("--seed") && d.store.history().isEmpty { seed(d.store) }
+        guard let i = args.firstIndex(of: "--pill"), i + 1 < args.count else { return }
+        switch args[i + 1] {
+        case "recording":
+            d.state = .recording; d.seconds = 4
+            d.partial = "Tell DeShawn the Cornerstone build is ready and I'll send"
+            d.levels = (0..<d.levels.count).map { Float(0.15 + 0.75 * abs(sin(Double($0) * 0.9))) }
+        case "working": d.state = .working
+        case "kept": d.store.savePending(Data(count: 64000), app: "Notes"); d.hasPending = true; d.say("No connection to Mistral. Take kept.", sticky: true)
+        default: break
+        }
+    }
+    static func seed(_ store: Store) {
+        let samples: [(String, String, String)] = [
+            ("Running ten minutes late, save me a seat.", "Messages com.apple.MobileSMS", "chat"),
+            ("Hi Dana, the invoice for November is attached. Let me know if anything looks off.", "Mail com.apple.mail", "email"),
+            ("Add a retry around the upload and log the status code.", "Xcode com.apple.dt.Xcode", "code"),
+            ("Pick up oat milk, coffee filters and the blue tape.", "Notes com.apple.Notes", "natural"),
+            ("That works for me, Thursday at three.", "Slack com.tinyspeck.slackmacgap", "chat"),
+        ]
+        let now = Date().timeIntervalSince1970
+        var n = 0
+        for day in stride(from: 24, through: 0, by: -1) where day % 6 != 4 {
+            for k in 0..<(1 + (day * 7) % 4) {
+                let s = samples[n % samples.count]; n += 1
+                let words = TextRules.words(s.0) * (1 + (day + k) % 5)
+                store.addTake(Take(ts: Int64((now - Double(day) * 86400 - Double(k) * 1800) * 1000), text: s.0, raw: s.0.lowercased(), words: words,
+                                   audioS: Double(words) / 2.6, sttMs: 380, polishMs: 420, app: s.1, style: s.2))
+            }
+        }
+    }
+}
