@@ -191,7 +191,7 @@ private fun Home(store: Store, refresh: Int, go: (Int) -> Unit) {
         Label("Set up")
         Step(hasKey, "Add your Mistral key", "Add") { go(4) }
         Step(granted, "Allow the microphone", "Allow") { ask.launch(Manifest.permission.RECORD_AUDIO) }
-        Step(enabled, "Turn on the Cornerstone keyboard", "Open") { c.startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) }
+        Step(enabled, "Switch on Cornerstone Dictation under keyboards", "Open") { c.startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) }
     }
     Card {
         Label("Try it")

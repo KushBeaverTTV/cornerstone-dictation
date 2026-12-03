@@ -11,7 +11,7 @@ versions as the HQ and Remote phone apps (AGP 9.2.1, Kotlin 2.3.21, Compose BOM 
 
 1. Settings: paste a Mistral API key, Save, Test. It is kept in the app's private
    storage (backups are off) and only sent to `api.mistral.ai`.
-2. Home: allow the microphone and turn on the Cornerstone keyboard.
+2. Home: allow the microphone and switch on Cornerstone Dictation in the system keyboard list (this app's own voice keyboard; the separate Cornerstone Keyboard app is not needed).
 3. In any text field switch to Cornerstone Dictation, tap the mic, talk, tap again.
 
 | Tab | What it does |
