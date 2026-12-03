@@ -128,7 +128,7 @@ struct HomePage: View {
                 Text("Your words are typed into whatever app is in front. Esc cancels.").foregroundStyle(.secondary)
             }
             Spacer()
-            Button(d.state == .recording ? "Stop" : "Try it") { d.toggle() }.controlSize(.large).buttonStyle(.borderedProminent)
+            Button(d.state == .recording ? "Stop" : d.state == .working ? "Cancel" : "Try it") { d.toggle() }.controlSize(.large).buttonStyle(.borderedProminent)
         }
         .padding(22)
         .background(.background.secondary, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
