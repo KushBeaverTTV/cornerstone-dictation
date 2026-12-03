@@ -317,7 +317,7 @@ struct SettingsPage: View {
                 }
                 if !keyMessage.isEmpty { Text(keyMessage).font(.callout).foregroundStyle(keyOK ? Color.secondary : Color.red).textSelection(.enabled) }
             } header: { Text("Mistral") } footer: {
-                Text("Create the key in Mistral under Code, Vibe Code CLI, so usage counts against your Vibe plan. Mistral does not tell an app which kind of key it has, so check that in Mistral. The key is kept in this Mac's Keychain, and the app never switches to another key.")
+                Text("Create the key in Mistral under Code, Vibe Code CLI, so usage counts against your Vibe plan. Mistral does not tell an app which kind of key it has, so check that in Mistral. The key is kept in this Mac's Keychain, and the app never switches to another key.").frame(maxWidth: .infinity, alignment: .leading).multilineTextAlignment(.leading)
             }
             Section("Shortcut") {
                 Picker("Key", selection: Binding(get: { d.shortcut }, set: { d.store.hotkey = $0.rawValue; d.applyShortcut() })) {
