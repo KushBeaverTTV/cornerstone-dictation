@@ -281,7 +281,6 @@ class BubbleService : AccessibilityService() {
                 if (mine != job || state != State.WORKING) return@post
                 state = State.IDLE; render()
                 result.onSuccess { take ->
-                    store.clearPending()
                     // A full disk must not cost the take: typing matters more than the log.
                     try { store.addTake(take) } catch (e: Exception) { }
                     val field = target?.takeIf { it.refresh() && usable(it) } ?: focusedField()
@@ -290,6 +289,8 @@ class BubbleService : AccessibilityService() {
                         copy(take.text)
                         say("Copied. Long-press the text field and paste.")
                     }
+                    // Only now that the text is in the field or on the clipboard is the recording no longer needed.
+                    store.clearPending()
                 }.onFailure { e ->
                     // Nothing to send again when nothing was said.
                     if (e is Pipeline.TooShort || e is Pipeline.Silent) store.clearPending()
