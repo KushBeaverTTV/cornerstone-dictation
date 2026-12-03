@@ -90,7 +90,7 @@ class Mistral(private val key: String, private val base: String = "https://api.m
             val budget = vibe?.let { " Vibe usage: ${formatPercent(it.usedPercent)}%, resets ${it.resetAt.take(10)}." }
                 ?: " Vibe budget detail is not exposed to this key."
             val choice = selected?.let { " Using $it." } ?: ""
-            return "Vibe plan key works.$budget $speech$choice"
+            return "Mistral key works. Key type cannot be verified from this endpoint.$budget $speech$choice"
         }
     }
 
