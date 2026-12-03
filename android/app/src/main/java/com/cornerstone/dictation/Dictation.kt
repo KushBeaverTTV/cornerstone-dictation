@@ -62,7 +62,7 @@ class Recorder(private val onLevel: (Float) -> Unit, private val onLimit: () -> 
     }
 }
 
-/** One take: PCM in, text to type out. Blocking. */
+/** One take: PCM in, text to type out. Blocking. The caller saves it to history once it is sure the take was wanted. */
 object Pipeline {
     class TooShort : Exception("Nothing recorded. Hold the mic a little longer.")
     class Silent : Exception("Did not hear anything.")
@@ -89,7 +89,6 @@ object Pipeline {
         val t2 = System.currentTimeMillis()
         text = TextRules.shape(text, store.spokenBreaks, store.snippets)
         val take = TextRules.Take(System.currentTimeMillis(), text, raw, TextRules.words(text), Math.round(seconds * 10) / 10.0, t1 - t0, t2 - t1, app, style)
-        store.addTake(take)
         return take
     }
 }
