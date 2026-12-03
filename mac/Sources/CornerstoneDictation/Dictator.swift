@@ -25,6 +25,7 @@ import DictationCore
     private var recorder: Recorder?
     private var live: Live?
     private var job = 0
+    private var resending = false
     private var startedAt = Date()
     private var lastVoiceAt = Date()
     private var spoke = false
@@ -167,6 +168,7 @@ import DictationCore
         nearby = store.useNearby ? (Typer.aroundCursor() ?? ("", "")) : ("", "")
         say(nil)
         process(kept.pcm, app: app.isEmpty ? kept.app : app, session: nil)
+        resending = true
     }
 
     private static var frontApp: String {
@@ -178,6 +180,7 @@ import DictationCore
 
     private func process(_ pcm: Data, app: String, session: Live?) {
         state = .working
+        resending = false
         levels = [Float](repeating: 0, count: levels.count)
         job += 1
         let mine = job, store = store, around = nearby
@@ -212,7 +215,10 @@ import DictationCore
         ticker?.invalidate()
         recorder?.stop(); recorder = nil
         live?.close(); live = nil
-        store.clearPending(); hasPending = false
+        // Stopping a resend leaves the kept take for later; only Discard removes it.
+        if !resending { store.clearPending() }
+        resending = false
+        hasPending = store.hasPending
         partial = ""; state = .idle
     }
 
