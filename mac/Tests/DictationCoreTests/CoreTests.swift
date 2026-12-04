@@ -183,7 +183,7 @@ final class PipelineTests: XCTestCase {
         let take = try Pipeline.run(store: s, pcm: second, app: "Notes", api: api, selected: "buy milk and call dana", waits: [0], live: "turn this into bullets")
         XCTAssertEqual(take.text, "- Buy milk\n- Call Dana")
         XCTAssertEqual(take.style, "rewrite")
-        let body = String(data: StubAPI.seen.last?.body ?? Data(), encoding: .utf8) ?? ""
+        let body = StubAPI.seen.last?.body ?? ""
         XCTAssertTrue(body.contains("<selected_text>"))
         XCTAssertTrue(body.contains("buy milk and call dana"))
         XCTAssertTrue(body.contains("<instruction>"))
