@@ -37,7 +37,7 @@ enum Typer {
         return (String(before.suffix(1000)), String(after.prefix(250)))
     }
 
-    /// The highlighted text in the focused field (up to 6,000 characters), or nil if nothing is selected or it is a password field.
+    /// The highlighted text in the focused field (up to 6,000 characters), or nil if nothing is selected, it is too long, or it is a password field.
     static func selectedText() -> String? {
         guard trusted else { return nil }
         let system = AXUIElementCreateSystemWide()
@@ -53,7 +53,7 @@ enum Typer {
         if AXUIElementCopyAttributeValue(field, kAXSelectedTextAttribute as CFString, &selected) == .success,
            let s = selected as? String {
             let trimmed = s.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !trimmed.isEmpty { return String(s.prefix(6000)) }
+            if !trimmed.isEmpty, s.count <= 6000 { return s }
         }
         return nil
     }
