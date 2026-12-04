@@ -63,14 +63,14 @@ struct PillView: View {
                             .buttonStyle(PillIconButton(filled: false)).help("Cancel (Esc)")
                     }
                 case .working:
-                    ProgressView().controlSize(.small).tint(.white)
+                    ProgressView().controlSize(.small).tint(.accentColor)
                     Text(d.rewriting ? "Rewriting…" : "Writing…").font(.system(size: 13, weight: .medium))
                     if hovering {
                         Button { d.cancel(); d.say("Cancelled") } label: { Image(systemName: "xmark").font(.system(size: 10, weight: .bold)) }
                             .buttonStyle(PillIconButton(filled: false)).help("Cancel (Esc)")
                     }
                 case .idle:
-                    Image(systemName: d.hasPending ? "exclamationmark.arrow.circlepath" : "info.circle.fill").foregroundStyle(d.hasPending ? .orange : .white.opacity(0.8))
+                    Image(systemName: d.hasPending ? "exclamationmark.arrow.circlepath" : "info.circle.fill").foregroundStyle(d.hasPending ? .orange : Color.secondary)
                     Text(d.message ?? "").font(.system(size: 13, weight: .medium)).lineLimit(2).fixedSize(horizontal: false, vertical: true)
                     if d.hasPending {
                         Button("Send again") { d.retry() }.buttonStyle(PillButton(filled: true))
@@ -78,13 +78,13 @@ struct PillView: View {
                     }
                 }
             }
-            .foregroundStyle(.white)
+            .foregroundStyle(.primary)
             .padding(.horizontal, 18).padding(.vertical, 11)
             .frame(maxWidth: 600)
             .fixedSize(horizontal: true, vertical: false)
-            .background(Capsule().fill(Color(white: 0.07).opacity(0.94)))
-            .overlay(Capsule().strokeBorder(.white.opacity(0.14), lineWidth: 1))
-            .shadow(color: .black.opacity(0.35), radius: 14, y: 6)
+            .background(.ultraThinMaterial, in: Capsule())
+            .overlay(Capsule().strokeBorder(.primary.opacity(0.12), lineWidth: 1))
+            .shadow(color: .black.opacity(0.25), radius: 14, y: 6)
             .padding(.bottom, 12)
             .onHover { hovering = $0 }
             .animation(.spring(duration: 0.25), value: d.state)
@@ -101,8 +101,8 @@ struct PillIconButton: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .frame(width: 22, height: 22)
-            .foregroundStyle(filled ? .black : .white)
-            .background(Circle().fill(filled ? Color.white : Color.white.opacity(0.18)))
+            .foregroundStyle(filled ? Color.white : Color.primary)
+            .background(Circle().fill(filled ? Color.accentColor : Color.primary.opacity(0.12)))
             .opacity(configuration.isPressed ? 0.7 : 1)
     }
 }
@@ -112,8 +112,8 @@ struct PillButton: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.font(.system(size: 12, weight: .semibold))
             .padding(.horizontal, 11).padding(.vertical, 5)
-            .foregroundStyle(filled ? .black : .white)
-            .background(Capsule().fill(filled ? Color.white : Color.white.opacity(0.16)))
+            .foregroundStyle(filled ? Color.white : Color.primary)
+            .background(Capsule().fill(filled ? Color.accentColor : Color.primary.opacity(0.12)))
             .opacity(configuration.isPressed ? 0.7 : 1)
     }
 }
@@ -124,7 +124,7 @@ struct Waveform: View {
     var body: some View {
         HStack(spacing: 2.5) {
             ForEach(Array(levels.suffix(bars).enumerated()), id: \.offset) { _, level in
-                Capsule().fill(.white).frame(width: 3, height: 4 + CGFloat(level) * 20)
+                Capsule().fill(Color.accentColor).frame(width: 3, height: 4 + CGFloat(level) * 20)
             }
         }
         .frame(height: 24)

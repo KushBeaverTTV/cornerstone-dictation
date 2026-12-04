@@ -67,11 +67,18 @@ enum Typer {
     }
 
     /// Whether some app has a focused element to paste into.
+    /// Checks for a text area specifically, so menus and buttons do not count as a paste target.
     static var hasFocus: Bool {
         let system = AXUIElementCreateSystemWide()
         AXUIElementSetMessagingTimeout(system, 0.25)
         var focused: CFTypeRef?
-        return AXUIElementCopyAttributeValue(system, kAXFocusedUIElementAttribute as CFString, &focused) == .success && focused != nil
+        guard AXUIElementCopyAttributeValue(system, kAXFocusedUIElementAttribute as CFString, &focused) == .success,
+              let f = focused, CFGetTypeID(f) == AXUIElementGetTypeID() else { return false }
+        let field = f as! AXUIElement
+        var role: CFTypeRef?
+        AXUIElementCopyAttributeValue(field, kAXRoleAttribute as CFString, &role)
+        let r = role as? String ?? ""
+        return r == (kAXTextFieldRole as String) || r == (kAXTextAreaRole as String) || r == "AXTextField" || r == "AXTextArea" || r == "AXComboBox"
     }
 
     /// Pastes `text` at the cursor of the front app, then puts back what was on the clipboard.

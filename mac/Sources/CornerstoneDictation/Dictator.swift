@@ -129,7 +129,8 @@ import DictationCore
                 guard let self, self.state == .recording, self.live != nil else { return }
                 self.partial = text; self.spoke = true; self.lastVoiceAt = Date()
             } })
-        let r = Recorder()
+        var r = Recorder()
+        var usedFallback = false
         do {
             try r.start(
                 micUID: store.micUID,
@@ -138,9 +139,28 @@ import DictationCore
                 onChunk: { session?.send($0) },
                 onLimit: { [weak self] in Task { @MainActor in if self?.recorder === r { self?.finish() } } })
         } catch {
-            rewriting = false; selectedText = ""
-            say("Could not start the microphone. \(error.localizedDescription)"); return
+            // Voice processing is unsupported or broke the input chain on this Mac: record without it.
+            if store.voiceIsolation {
+                do {
+                    let retry = Recorder()
+                    try retry.start(
+                        micUID: store.micUID,
+                        voiceIsolation: false,
+                        onLevel: { [weak self] level in Task { @MainActor in self?.heard(level) } },
+                        onChunk: { session?.send($0) },
+                        onLimit: { [weak self] in Task { @MainActor in if self?.recorder === retry { self?.finish() } } })
+                    r = retry
+                    usedFallback = true
+                } catch {
+                    rewriting = false; selectedText = ""
+                    say("Could not start the microphone. \(error.localizedDescription)"); return
+                }
+            } else {
+                rewriting = false; selectedText = ""
+                say("Could not start the microphone. \(error.localizedDescription)"); return
+            }
         }
+        if usedFallback { say("Voice isolation unavailable; recording without it.") }
         session?.start()
         recorder = r; live = session; state = .recording
         if store.sounds { NSSound(named: "Tink")?.play() }
