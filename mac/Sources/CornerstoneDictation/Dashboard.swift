@@ -219,6 +219,7 @@ struct TakeRow: View {
                     Text("\(take.words) words")
                     Spacer()
                     Button(showRaw ? "Hide heard" : "As heard") { showRaw.toggle() }.buttonStyle(.link)
+                    Button("Type again", systemImage: "text.insert") { d.reinsert(take.text) }.buttonStyle(.link)
                     Button(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "doc.on.doc") {
                         NSPasteboard.general.clearContents(); NSPasteboard.general.setString(take.text, forType: .string)
                         copied = true; DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { copied = false }
@@ -295,6 +296,7 @@ struct SettingsPage: View {
     @State private var keyOK = true
     @State private var testing = false
     @State private var atLogin = SMAppService.mainApp.status == .enabled
+    @State private var mics: [AudioInputDevice] = []
 
     private func flag(_ get: @escaping (Store) -> Bool, _ set: @escaping (Store, Bool) -> Void) -> Binding<Bool> {
         Binding(get: { get(d.store) }, set: { set(d.store, $0); d.changed() })
@@ -328,13 +330,26 @@ struct SettingsPage: View {
                 }
                 Toggle("Send when I stop talking", isOn: flag({ $0.autoStop }, { $0.autoStop = $1 })).disabled(d.store.holdToTalk)
                 Toggle("Play sounds", isOn: flag({ $0.sounds }, { $0.sounds = $1 }))
+                Toggle("Hide Dock icon when closed", isOn: Binding(get: { d.store.hideDockIcon }, set: { d.store.hideDockIcon = $0; DashboardWindow.shared.applyDockPolicy(); d.changed() }))
                 Toggle("Open at login", isOn: Binding(get: { atLogin }, set: { on in
                     do { if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }; atLogin = on }
                     catch { keyOK = false; keyMessage = "Could not change Open at login: \(error.localizedDescription)" }
                 }))
             }
+            Section("Audio") {
+                Picker("Microphone", selection: text({ $0.micUID }, { $0.micUID = $1 })) {
+                    Text("System Default").tag("")
+                    if !d.store.micUID.isEmpty && !mics.contains(where: { $0.uid == d.store.micUID }) {
+                        Text("Disconnected microphone (using default)").tag(d.store.micUID)
+                    }
+                    ForEach(mics) { Text($0.name).tag($0.uid) }
+                }
+                Toggle("Voice isolation (reduce background noise)", isOn: flag({ $0.voiceIsolation }, { $0.voiceIsolation = $1 }))
+            }
             Section("Dictation") {
                 Toggle("Live transcription", isOn: flag({ $0.live }, { $0.live = $1 }))
+                Toggle("Use file model for long or noisy takes", isOn: flag({ $0.qualityFallback }, { $0.qualityFallback = $1 })).disabled(!d.store.live)
+                Toggle("Rewrite highlighted text when selected", isOn: flag({ $0.rewriteSelected }, { $0.rewriteSelected = $1 }))
                 Toggle("Clean up with Mistral", isOn: flag({ $0.polish }, { $0.polish = $1 }))
                 Toggle("Remove um and uh", isOn: flag({ $0.fillers }, { $0.fillers = $1 }))
                 Toggle("\"New line\" and \"new paragraph\" make breaks", isOn: flag({ $0.spokenBreaks }, { $0.spokenBreaks = $1 }))
@@ -349,6 +364,7 @@ struct SettingsPage: View {
             } header: { Text("Models") } footer: { Text("Test picks the speech models your key offers. Text around the cursor (up to 1,250 characters) is only sent to Mistral when that switch is on, never from password fields, and is not kept in History.") }
         }
         .formStyle(.grouped)
+        .onAppear { mics = Recorder.inputDevices() }
     }
 
     private func save() {

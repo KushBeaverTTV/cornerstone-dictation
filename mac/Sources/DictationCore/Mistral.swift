@@ -95,6 +95,32 @@ public final class Mistral {
         return Rx("</?(transcript|already_written)>").replace(text, with: "").trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    /// Rewrites `selection` according to the spoken `instruction`. Returns the replacement text, or empty if the reply was malformed.
+    public func rewrite(selection: String, instruction: String, model: String, styleName: String, styleText: String, vocabulary: String) throws -> String {
+        var sys = """
+        You edit the text inside <selected_text> following the spoken instruction in <instruction>.
+        Return only the replacement text, with no commentary, preamble, or surrounding quotes.
+        Preserve names, numbers, links, and facts from <selected_text> unless the instruction asks to change them.
+        """
+        let terms = TextRules.vocabularyTerms(vocabulary)
+        if !terms.isEmpty { sys += "\n\n## Vocabulary list\n" + terms.joined(separator: ", ") }
+        sys += "\n\n## Output\nReply with a JSON object and nothing else: {\"text\": \"<the rewritten text>\"}."
+        let user = "Style: \(styleName). \(styleText)\n\n<selected_text>\n\(selection.prefix(6000))\n</selected_text>\n\n<instruction>\n\(instruction)\n</instruction>"
+        let payload: [String: Any] = [
+            "model": model, "temperature": 0, "response_format": ["type": "json_object"],
+            "messages": [["role": "system", "content": sys], ["role": "user", "content": user]],
+        ]
+        var r = try request("/chat/completions", timeout: 45)
+        r.httpMethod = "POST"
+        r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        r.httpBody = try JSONSerialization.data(withJSONObject: payload)
+        let choices = (try send(r))["choices"] as? [[String: Any]]
+        let content = (choices?.first?["message"] as? [String: Any])?["content"] as? String ?? ""
+        let object = (try? JSONSerialization.jsonObject(with: Data(content.utf8))) as? [String: Any]
+        let text = object?["text"] as? String ?? ""
+        return Rx("</?(selected_text|instruction)>").replace(text, with: "").trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     public struct Budget: Equatable { public let initial: Double, usedPercent: Double, resetAt: String }
 
     public struct Account {

@@ -15,6 +15,7 @@ import DictationCore
     @Published var partial = ""
     @Published var message: String?
     @Published var hasPending = false
+    @Published var rewriting = false
     @Published var seconds = 0
     @Published var micAllowed = false
     @Published var typingAllowed = false
@@ -30,6 +31,7 @@ import DictationCore
     private var lastVoiceAt = Date()
     private var spoke = false
     private var nearby: (before: String, after: String) = ("", "")
+    private var selectedText = ""
     private var ticker: Timer?
     private var clearMessage: DispatchWorkItem?
     private let hotkey = Hotkey()
@@ -58,6 +60,7 @@ import DictationCore
         refreshAccess()
         hotkey.onDown = { [weak self] in Task { @MainActor in self?.keyDown() } }
         hotkey.onUp = { [weak self] in Task { @MainActor in self?.keyUp() } }
+        hotkey.onCombo = { [weak self] in Task { @MainActor in self?.combo() } }
         hotkey.onEscape = { [weak self] in Task { @MainActor in self?.escape() } }
         applyShortcut()
         // macOS gives no signal when the user flips a permission in System Settings, so look every two seconds.
@@ -94,6 +97,8 @@ import DictationCore
         }
     }
     private func keyUp() { if state == .recording && store.holdToTalk { finish() } }
+    /// Another key was pressed while holding the dictation key (e.g. Option+Arrow): abort quietly without touching any kept take.
+    private func combo() { if state == .recording && store.holdToTalk { cancel(discardPending: false) } }
     private func escape() { if state != .idle { cancel(); say("Cancelled") } }
 
     /// The menu and the dashboard button: start, or stop and send.
@@ -112,12 +117,14 @@ import DictationCore
         guard !store.apiKey.isEmpty else { say("Add your Mistral key in Settings first."); return }
         guard AVCaptureDevice.authorizationStatus(for: .audio) == .authorized else { askForMic(); say("Allow the microphone, then try again."); return }
         nearby = store.useNearby ? (Typer.aroundCursor() ?? ("", "")) : ("", "")
+        selectedText = store.rewriteSelected ? (Typer.selectedText() ?? "") : ""
+        rewriting = !selectedText.isEmpty
         partial = ""; spoke = false; seconds = 0; startedAt = Date(); lastVoiceAt = Date()
         say(nil)
 
         let session: Live? = !store.live ? nil : Live(
             key: store.apiKey, model: store.liveModel, language: store.language,
-            bias: TextRules.biasTerms(vocabulary: store.vocabulary, replacements: store.replacements, nearby: nearby.before + " " + nearby.after),
+            bias: TextRules.biasTerms(vocabulary: store.vocabulary, replacements: store.replacements, nearby: nearby.before + " " + nearby.after + " " + selectedText),
             onPartial: { [weak self] text in Task { @MainActor in
                 guard let self, self.state == .recording, self.live != nil else { return }
                 self.partial = text; self.spoke = true; self.lastVoiceAt = Date()
@@ -125,10 +132,13 @@ import DictationCore
         let r = Recorder()
         do {
             try r.start(
+                micUID: store.micUID,
+                voiceIsolation: store.voiceIsolation,
                 onLevel: { [weak self] level in Task { @MainActor in self?.heard(level) } },
                 onChunk: { session?.send($0) },
                 onLimit: { [weak self] in Task { @MainActor in if self?.recorder === r { self?.finish() } } })
         } catch {
+            rewriting = false; selectedText = ""
             say("Could not start the microphone. \(error.localizedDescription)"); return
         }
         session?.start()
@@ -166,9 +176,21 @@ import DictationCore
         guard state == .idle, let kept = store.loadPending() else { return }
         let app = Self.frontApp
         nearby = store.useNearby ? (Typer.aroundCursor() ?? ("", "")) : ("", "")
+        selectedText = store.rewriteSelected ? (Typer.selectedText() ?? "") : ""
+        rewriting = !selectedText.isEmpty
         say(nil)
         process(kept.pcm, app: app.isEmpty ? kept.app : app, session: nil)
         resending = true
+    }
+
+    /// Re-types a previous take into the app behind Cornerstone Dictation.
+    func reinsert(_ text: String) {
+        let wasActive = NSApp.isActive
+        if wasActive { NSApp.hide(nil) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + (wasActive ? 0.18 : 0.02)) {
+            if Typer.insert(text, saved: true) { self.say(nil) }
+            else { self.say(Typer.trusted ? "No text field in front. Copied: press ⌘V to paste." : "Copied. Press ⌘V to paste. Allow Accessibility to have it typed for you.") }
+        }
     }
 
     private static var frontApp: String {
@@ -183,16 +205,16 @@ import DictationCore
         resending = false
         levels = [Float](repeating: 0, count: levels.count)
         job += 1
-        let mine = job, store = store, around = nearby
+        let mine = job, store = store, around = nearby, selection = selectedText
         DispatchQueue.global(qos: .userInitiated).async {
             let result = Result<Take, Error> {
                 // Under 0.4 s there is nothing to wait for; the session is just dropped.
                 let words = Double(pcm.count) >= Double(Live.rate) * 2 * 0.4 ? session?.finish(timeout: 4) : { session?.close(); return nil }()
-                return try Pipeline.run(store: store, pcm: pcm, app: app, nearby: around.before + " " + around.after, before: around.before, live: words)
+                return try Pipeline.run(store: store, pcm: pcm, app: app, nearby: around.before + " " + around.after, before: around.before, selected: selection, live: words)
             }
             Task { @MainActor in
                 guard mine == self.job else { return }
-                self.state = .idle; self.partial = ""
+                self.state = .idle; self.partial = ""; self.rewriting = false; self.selectedText = ""
                 switch result {
                 case .success(let take):
                     let saved = store.addTake(take)
@@ -211,14 +233,16 @@ import DictationCore
         }
     }
 
-    func cancel() {
+    func cancel(discardPending: Bool = true) {
         job += 1
         ticker?.invalidate()
         recorder?.stop(); recorder = nil
         live?.close(); live = nil
-        // Stopping a resend leaves the kept take for later; only Discard removes it.
-        if !resending { store.clearPending() }
+        // Stopping a resend or a shortcut combo leaves any kept take for later; only Discard removes it.
+        if discardPending && !resending { store.clearPending() }
         resending = false
+        rewriting = false
+        selectedText = ""
         hasPending = store.hasPending
         partial = ""; state = .idle
     }

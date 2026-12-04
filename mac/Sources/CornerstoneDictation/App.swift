@@ -16,9 +16,11 @@ import DictationCore
 }
 
 /// The dashboard window. Kept by the app itself so it can be opened at launch, from the Dock and from the menu bar.
-@MainActor final class DashboardWindow {
+@MainActor final class DashboardWindow: NSObject, NSWindowDelegate {
     static let shared = DashboardWindow()
     private var window: NSWindow?
+
+    var isVisible: Bool { window?.isVisible == true }
 
     func show() {
         if window == nil {
@@ -27,24 +29,40 @@ import DictationCore
             w.title = "Cornerstone Dictation"
             w.toolbarStyle = .unified
             w.isReleasedWhenClosed = false
+            w.delegate = self
             w.contentViewController = NSHostingController(rootView: Dashboard().environmentObject(Dictator.shared).frame(minWidth: 860, minHeight: 560))
             w.setContentSize(NSSize(width: 980, height: 680))
             w.center()
             w.setFrameAutosaveName("dashboard")
             window = w
         }
+        NSApp.setActivationPolicy(.regular)
         window?.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
+    }
+
+    func applyDockPolicy() {
+        let hide = Dictator.shared.store.hideDockIcon && !isVisible
+        NSApp.setActivationPolicy(hide ? .accessory : .regular)
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        if Dictator.shared.store.hideDockIcon {
+            NSApp.setActivationPolicy(.accessory)
+        }
     }
 }
 
 struct MenuContent: View {
     @EnvironmentObject var dictator: Dictator
     var body: some View {
-        Text(dictator.state == .recording ? "Listening…" : dictator.state == .working ? "Working…" : dictator.hint)
+        Text(dictator.state == .recording ? (dictator.rewriting ? "Rewriting selection…" : "Listening…") : dictator.state == .working ? "Working…" : dictator.hint)
         Button(dictator.state == .recording ? "Stop and send" : dictator.state == .working ? "Cancel" : dictator.hasPending ? "Send the unsent take" : "Start dictating") { dictator.toggle() }
         if dictator.hasPending && dictator.state == .idle { Button("Discard the unsent take") { dictator.discard() } }
         Divider()
+        Button("Type last dictation") {
+            if let last = dictator.store.history().last { dictator.reinsert(last.text) }
+        }
         Button("Copy last dictation") {
             if let last = dictator.store.history().last { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(last.text, forType: .string) }
         }
@@ -63,7 +81,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             d.begin()
             pill = PillController(d)
             Demo.apply(d)
-            DashboardWindow.shared.show()
+            let ready = d.hasKey && d.micAllowed && d.typingAllowed
+            if d.demo || !d.store.hideDockIcon || !ready {
+                DashboardWindow.shared.show()
+            } else {
+                DashboardWindow.shared.applyDockPolicy()
+            }
         }
     }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
