@@ -95,6 +95,16 @@ public final class Store {
     /// Read the text around the cursor so names already on screen are spelled the same. Off until the user turns it on.
     public var useNearby: Bool { get { flag("use_nearby", false) } set { set("use_nearby", newValue) } }
     public var sounds: Bool { get { flag("sounds", true) } set { set("sounds", newValue) } }
+    /// Hardware voice processing (echo and background-noise suppression) on the microphone input.
+    public var voiceIsolation: Bool { get { flag("voice_isolation", true) } set { set("voice_isolation", newValue) } }
+    /// Selected microphone UID, or empty for the system default input device.
+    public var micUID: String { get { str("mic_uid", "") } set { set("mic_uid", trimmed(newValue)) } }
+    /// Hide the Dock icon when the dashboard window is closed; the app stays in the menu bar.
+    public var hideDockIcon: Bool { get { flag("hide_dock_icon", false) } set { set("hide_dock_icon", newValue) } }
+    /// When text is highlighted in the front app, dictate an instruction to rewrite it in place.
+    public var rewriteSelected: Bool { get { flag("rewrite_selected", true) } set { set("rewrite_selected", newValue) } }
+    /// Automatically re-transcribe long or noisy takes with the file speech model, keeping live text as fallback.
+    public var qualityFallback: Bool { get { flag("quality_fallback", true) } set { set("quality_fallback", newValue) } }
     /// true: hold the shortcut to talk. false: press to start, press to stop.
     public var holdToTalk: Bool { get { flag("hold_to_talk", true) } set { set("hold_to_talk", newValue) } }
     /// Which key starts dictation: rightOption, rightCommand, rightControl or fn.

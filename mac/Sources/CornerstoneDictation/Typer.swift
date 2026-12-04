@@ -37,6 +37,27 @@ enum Typer {
         return (String(before.suffix(1000)), String(after.prefix(250)))
     }
 
+    /// The highlighted text in the focused field (up to 6,000 characters), or nil if nothing is selected or it is a password field.
+    static func selectedText() -> String? {
+        guard trusted else { return nil }
+        let system = AXUIElementCreateSystemWide()
+        AXUIElementSetMessagingTimeout(system, 0.25)
+        var focused: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(system, kAXFocusedUIElementAttribute as CFString, &focused) == .success, let f = focused,
+              CFGetTypeID(f) == AXUIElementGetTypeID() else { return nil }
+        let field = f as! AXUIElement
+        var subrole: CFTypeRef?
+        AXUIElementCopyAttributeValue(field, kAXSubroleAttribute as CFString, &subrole)
+        if (subrole as? String) == (kAXSecureTextFieldSubrole as String) { return nil }
+        var selected: CFTypeRef?
+        if AXUIElementCopyAttributeValue(field, kAXSelectedTextAttribute as CFString, &selected) == .success,
+           let s = selected as? String {
+            let trimmed = s.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty { return String(s.prefix(6000)) }
+        }
+        return nil
+    }
+
     /// A space is added where the new text would otherwise run into a word next to the cursor.
     static func spaced(_ text: String, before: String, after: String) -> String {
         var t = text

@@ -177,6 +177,44 @@ final class PipelineTests: XCTestCase {
         StubAPI.reset(["/v1/audio/transcriptions": [(200, "{\"text\":\" um \"}")]])
         XCTAssertThrowsError(try Pipeline.run(store: store(), pcm: second, app: "", api: api)) { XCTAssertTrue($0 is Pipeline.Silent) }
     }
+    func testRewriteSelectedText() throws {
+        StubAPI.reset(["/v1/chat/completions": [(200, chat("{\"text\":\"- Buy milk\\n- Call Dana\"}"))]])
+        let s = store()
+        let take = try Pipeline.run(store: s, pcm: second, app: "Notes", api: api, selected: "buy milk and call dana", waits: [0], live: "turn this into bullets")
+        XCTAssertEqual(take.text, "- Buy milk\n- Call Dana")
+        XCTAssertEqual(take.style, "rewrite")
+        let body = String(data: StubAPI.seen.last?.body ?? Data(), encoding: .utf8) ?? ""
+        XCTAssertTrue(body.contains("<selected_text>"))
+        XCTAssertTrue(body.contains("buy milk and call dana"))
+        XCTAssertTrue(body.contains("<instruction>"))
+        // An empty rewrite reply must throw so the selection is not wiped.
+        StubAPI.reset(["/v1/chat/completions": [(200, chat("{\"text\":\"\"}"))]])
+        XCTAssertThrowsError(try Pipeline.run(store: s, pcm: second, app: "Notes", api: api, selected: "keep me", waits: [0], live: "shorter"))
+    }
+    func testQualityBatchFallbackForLongOrNoisyTakes() throws {
+        // Short silent PCM does not trigger batch; long (26 s) or high-noise-floor PCM does.
+        XCTAssertFalse(Pipeline.shouldUseBatch(pcm: second, seconds: 1.0))
+        XCTAssertTrue(Pipeline.shouldUseBatch(pcm: second, seconds: 26.0))
+        var noisy = Data(capacity: 32000)
+        for i in 0..<16000 {
+            var sample: Int16 = (i % 2 == 0) ? 3000 : -3000
+            withUnsafeBytes(of: &sample) { noisy.append(contentsOf: $0) }
+        }
+        XCTAssertTrue(Pipeline.shouldUseBatch(pcm: noisy, seconds: 1.0))
+
+        // Noisy take upgrades to batch transcript when batch succeeds.
+        StubAPI.reset(["/v1/audio/transcriptions": [(200, "{\"text\":\"better batch transcript\"}")],
+                       "/v1/chat/completions": [(500, "{}")]])
+        let s = store()
+        let upgraded = try Pipeline.run(store: s, pcm: noisy, app: "", api: api, waits: [0], live: "rough live text")
+        XCTAssertEqual(upgraded.text, "better batch transcript")
+
+        // If batch upload fails, the live transcript is kept so nothing is lost.
+        StubAPI.reset(["/v1/audio/transcriptions": [(503, "{}"), (503, "{}")],
+                       "/v1/chat/completions": [(500, "{}")]])
+        let keptLive = try Pipeline.run(store: s, pcm: noisy, app: "", api: api, waits: [0], live: "rough live text")
+        XCTAssertEqual(keptLive.text, "rough live text")
+    }
 }
 
 final class StoreTests: XCTestCase {
@@ -185,12 +223,17 @@ final class StoreTests: XCTestCase {
         let vault = MemoryVault()
         var s = Store(dir: dir, vault: vault)
         XCTAssertTrue(s.holdToTalk); XCTAssertTrue(s.live); XCTAssertFalse(s.useNearby); XCTAssertEqual(s.hotkey, "rightOption")
+        XCTAssertTrue(s.voiceIsolation); XCTAssertEqual(s.micUID, ""); XCTAssertFalse(s.hideDockIcon)
+        XCTAssertTrue(s.rewriteSelected); XCTAssertTrue(s.qualityFallback)
         s.holdToTalk = false; s.language = " fr "; s.saveKey(" abc123 ")
+        s.voiceIsolation = false; s.micUID = " usb-mic-1 "; s.hideDockIcon = true; s.rewriteSelected = false; s.qualityFallback = false
         let t = Take(ts: 1, text: "one", raw: "one", words: 1, audioS: 1, sttMs: 1, polishMs: 1, app: "Notes", style: "natural")
         s.addTake(t); s.addTake(Take(ts: 2, text: "two", raw: "two", words: 1, audioS: 1, sttMs: 1, polishMs: 1, app: "Notes", style: "natural"))
         s.savePending(Data([1, 2, 3]), app: "Mail")
         s = Store(dir: dir, vault: vault)
         XCTAssertFalse(s.holdToTalk); XCTAssertEqual(s.language, "fr"); XCTAssertEqual(s.apiKey, "abc123")
+        XCTAssertFalse(s.voiceIsolation); XCTAssertEqual(s.micUID, "usb-mic-1"); XCTAssertTrue(s.hideDockIcon)
+        XCTAssertFalse(s.rewriteSelected); XCTAssertFalse(s.qualityFallback)
         XCTAssertEqual(s.history().map(\.text), ["one", "two"])
         XCTAssertEqual(s.loadPending()?.pcm, Data([1, 2, 3])); XCTAssertEqual(s.loadPending()?.app, "Mail")
         s.deleteTake(t); XCTAssertEqual(s.history().map(\.text), ["two"])

@@ -8,7 +8,7 @@ import Combine
     private var watching: AnyCancellable?
 
     init(_ dictator: Dictator) {
-        panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 640, height: 120), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 640, height: 76), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = false
@@ -26,12 +26,14 @@ import Combine
 
     private func update(_ d: Dictator) {
         let visible = d.state != .idle || d.message != nil
-        // Clicks only matter when there is a take to send again or discard; otherwise they go to the app underneath.
-        panel.ignoresMouseEvents = !(d.state == .idle && d.hasPending)
+        // Allow hovering/clicking Stop or Cancel while active, or Send again / Discard on a kept take.
+        panel.ignoresMouseEvents = !(d.state != .idle || (d.state == .idle && d.hasPending))
         guard visible else { panel.orderOut(nil); return }
-        if let screen = NSScreen.main ?? NSScreen.screens.first {
+        let pointer = NSEvent.mouseLocation
+        let screen = NSScreen.screens.first(where: { NSMouseInRect(pointer, $0.frame, false) }) ?? NSScreen.main ?? NSScreen.screens.first
+        if let screen {
             let f = screen.visibleFrame
-            panel.setFrameOrigin(NSPoint(x: f.midX - panel.frame.width / 2, y: f.minY + 18))
+            panel.setFrameOrigin(NSPoint(x: f.midX - panel.frame.width / 2, y: f.minY + 14))
         }
         panel.orderFrontRegardless()
     }
@@ -39,6 +41,7 @@ import Combine
 
 struct PillView: View {
     @EnvironmentObject var d: Dictator
+    @State private var hovering = false
 
     var body: some View {
         VStack {
@@ -46,13 +49,26 @@ struct PillView: View {
             HStack(spacing: 12) {
                 switch d.state {
                 case .recording:
+                    if d.rewriting {
+                        Image(systemName: "wand.and.stars").foregroundStyle(.yellow).font(.system(size: 13, weight: .semibold))
+                    }
                     Waveform(levels: d.levels)
-                    Text(d.partial.isEmpty ? String(format: "%d:%02d", d.seconds / 60, d.seconds % 60) : tail(d.partial))
-                        .font(.system(size: 13, weight: .medium, design: d.partial.isEmpty ? .monospaced : .default))
+                    Text(d.partial.isEmpty ? (d.rewriting ? "Say how to rewrite…" : String(format: "%d:%02d", d.seconds / 60, d.seconds % 60)) : tail(d.partial))
+                        .font(.system(size: 13, weight: .medium, design: (d.partial.isEmpty && !d.rewriting) ? .monospaced : .default))
                         .lineLimit(1).truncationMode(.head)
+                    if hovering {
+                        Button { d.finish() } label: { Image(systemName: "stop.fill").font(.system(size: 10, weight: .bold)) }
+                            .buttonStyle(PillIconButton(filled: true)).help("Stop and send")
+                        Button { d.cancel(); d.say("Cancelled") } label: { Image(systemName: "xmark").font(.system(size: 10, weight: .bold)) }
+                            .buttonStyle(PillIconButton(filled: false)).help("Cancel (Esc)")
+                    }
                 case .working:
                     ProgressView().controlSize(.small).tint(.white)
-                    Text("Writing…").font(.system(size: 13, weight: .medium))
+                    Text(d.rewriting ? "Rewriting…" : "Writing…").font(.system(size: 13, weight: .medium))
+                    if hovering {
+                        Button { d.cancel(); d.say("Cancelled") } label: { Image(systemName: "xmark").font(.system(size: 10, weight: .bold)) }
+                            .buttonStyle(PillIconButton(filled: false)).help("Cancel (Esc)")
+                    }
                 case .idle:
                     Image(systemName: d.hasPending ? "exclamationmark.arrow.circlepath" : "info.circle.fill").foregroundStyle(d.hasPending ? .orange : .white.opacity(0.8))
                     Text(d.message ?? "").font(.system(size: 13, weight: .medium)).lineLimit(2).fixedSize(horizontal: false, vertical: true)
@@ -69,13 +85,26 @@ struct PillView: View {
             .background(Capsule().fill(Color(white: 0.07).opacity(0.94)))
             .overlay(Capsule().strokeBorder(.white.opacity(0.14), lineWidth: 1))
             .shadow(color: .black.opacity(0.35), radius: 14, y: 6)
-            .padding(.bottom, 14)
-            .animation(.spring(duration: 0.3), value: d.state)
+            .padding(.bottom, 12)
+            .onHover { hovering = $0 }
+            .animation(.spring(duration: 0.25), value: d.state)
+            .animation(.easeOut(duration: 0.15), value: hovering)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func tail(_ s: String) -> String { s.count > 64 ? "…" + s.suffix(64).drop { $0 != " " }.trimmingCharacters(in: .whitespaces) : s }
+}
+
+struct PillIconButton: ButtonStyle {
+    let filled: Bool
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .frame(width: 22, height: 22)
+            .foregroundStyle(filled ? .black : .white)
+            .background(Circle().fill(filled ? Color.white : Color.white.opacity(0.18)))
+            .opacity(configuration.isPressed ? 0.7 : 1)
+    }
 }
 
 struct PillButton: ButtonStyle {

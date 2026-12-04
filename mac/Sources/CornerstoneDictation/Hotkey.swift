@@ -16,9 +16,12 @@ final class Hotkey {
     var choice: HotkeyChoice = .rightOption
     var onDown: () -> Void = {}
     var onUp: () -> Void = {}
+    /// Fired when another key is pressed while holding the dictation key (e.g. Option+Arrow), so hold-to-talk aborts silently.
+    var onCombo: () -> Void = {}
     var onEscape: () -> Void = {}
     private var monitors: [Any] = []
     private var isDown = false
+    private var aborted = false
 
     func install() {
         remove()
@@ -27,14 +30,28 @@ final class Hotkey {
         if let m = NSEvent.addLocalMonitorForEvents(matching: [.flagsChanged, .keyDown], handler: { handle($0); return $0 }) { monitors.append(m) }
     }
 
-    func remove() { monitors.forEach(NSEvent.removeMonitor); monitors = []; isDown = false }
+    func remove() { monitors.forEach(NSEvent.removeMonitor); monitors = []; isDown = false; aborted = false }
 
     private func handle(_ e: NSEvent) {
-        if e.type == .keyDown { if e.keyCode == 53 { onEscape() }; return }
-        guard e.keyCode == choice.keyCode else { return }
+        if e.type == .keyDown {
+            if e.keyCode == 53 { onEscape(); return }
+            if isDown && !aborted { aborted = true; onCombo() }
+            return
+        }
+        if e.keyCode != choice.keyCode {
+            if isDown && !aborted { aborted = true; onCombo() }
+            return
+        }
         let down = e.modifierFlags.rawValue & choice.flag != 0
         if down == isDown { return }
         isDown = down
-        down ? onDown() : onUp()
+        if down {
+            aborted = false
+            onDown()
+        } else {
+            let wasAborted = aborted
+            aborted = false
+            if !wasAborted { onUp() }
+        }
     }
 }
