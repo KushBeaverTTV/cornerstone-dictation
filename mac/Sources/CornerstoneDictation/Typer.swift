@@ -78,7 +78,8 @@ enum Typer {
         var role: CFTypeRef?
         AXUIElementCopyAttributeValue(field, kAXRoleAttribute as CFString, &role)
         let r = role as? String ?? ""
-        return r == (kAXTextFieldRole as String) || r == (kAXTextAreaRole as String) || r == "AXTextField" || r == "AXTextArea" || r == "AXComboBox"
+        // Editable targets: text fields/areas, search and combo boxes, and editable grid cells.
+        return ["AXTextField", "AXTextArea", "AXComboBox", "AXSearchField", "AXCell"].contains(r)
     }
 
     /// Pastes `text` at the cursor of the front app, then puts back what was on the clipboard.
