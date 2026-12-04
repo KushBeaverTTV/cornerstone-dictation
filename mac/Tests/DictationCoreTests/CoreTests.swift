@@ -209,11 +209,15 @@ final class PipelineTests: XCTestCase {
         let upgraded = try Pipeline.run(store: s, pcm: noisy, app: "", api: api, waits: [0], live: "rough live text")
         XCTAssertEqual(upgraded.text, "better batch transcript")
 
-        // If batch upload fails, the live transcript is kept so nothing is lost.
+        // If batch upload fails or returns only filler words, the live transcript is kept so nothing is lost.
         StubAPI.reset(["/v1/audio/transcriptions": [(503, "{}"), (503, "{}")],
                        "/v1/chat/completions": [(500, "{}")]])
         let keptLive = try Pipeline.run(store: s, pcm: noisy, app: "", api: api, waits: [0], live: "rough live text")
         XCTAssertEqual(keptLive.text, "rough live text")
+        StubAPI.reset(["/v1/audio/transcriptions": [(200, "{\"text\":\"um\"}")],
+                       "/v1/chat/completions": [(500, "{}")]])
+        let keptOverFiller = try Pipeline.run(store: s, pcm: noisy, app: "", api: api, waits: [0], live: "rough live text")
+        XCTAssertEqual(keptOverFiller.text, "rough live text")
     }
 }
 

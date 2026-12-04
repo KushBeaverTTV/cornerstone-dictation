@@ -63,7 +63,7 @@ public enum Pipeline {
             if store.qualityFallback && shouldUseBatch(pcm: pcm, seconds: seconds) {
                 let wav = Mistral.wav(pcm)
                 if let better = try? retrying(waits, { try api.transcribe(wav: wav, model: store.sttModel, language: store.language, bias: bias) }),
-                   !better.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                   !TextRules.clean(better, fillers: store.fillers, replacements: store.replacements).isEmpty {
                     heard = better
                 } else {
                     heard = live
