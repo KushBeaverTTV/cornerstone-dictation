@@ -141,7 +141,7 @@ struct HomePage: View {
                 Text("Finish setup").font(.headline)
                 Step(done: d.hasKey, title: "Add your Mistral key", detail: "The Vibe plan key, pasted once in Settings.", action: "Open Settings") { go(.settings) }
                 Step(done: d.micAllowed, title: "Allow the microphone", detail: "So the app can hear you while you hold the key.", action: "Allow") { d.askForMic() }
-                Step(done: d.typingAllowed, title: "Allow Accessibility", detail: "Lets the app see the shortcut in other apps and type the text for you.", action: "Open System Settings") { Typer.askForAccess() }
+                Step(done: d.typingAllowed, title: "Allow Accessibility", detail: "In System Settings → Privacy & Security → Accessibility, switch Cornerstone Dictation on. If it is already listed but off, remove it with − and add it again. macOS resets this after every update.", action: "Open System Settings") { Typer.askForAccess() }
             }
         }
     }
