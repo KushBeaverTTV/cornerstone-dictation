@@ -227,10 +227,10 @@ final class StoreTests: XCTestCase {
         let vault = MemoryVault()
         var s = Store(dir: dir, vault: vault)
         XCTAssertTrue(s.holdToTalk); XCTAssertTrue(s.live); XCTAssertFalse(s.useNearby); XCTAssertEqual(s.hotkey, "rightOption")
-        XCTAssertTrue(s.voiceIsolation); XCTAssertEqual(s.micUID, ""); XCTAssertFalse(s.hideDockIcon)
+        XCTAssertFalse(s.voiceIsolation); XCTAssertEqual(s.micUID, ""); XCTAssertFalse(s.hideDockIcon)
         XCTAssertTrue(s.rewriteSelected); XCTAssertTrue(s.qualityFallback)
         s.holdToTalk = false; s.language = " fr "; s.saveKey(" abc123 ")
-        s.voiceIsolation = false; s.micUID = " usb-mic-1 "; s.hideDockIcon = true; s.rewriteSelected = false; s.qualityFallback = false
+        s.voiceIsolation = true; s.micUID = " usb-mic-1 "; s.hideDockIcon = true; s.rewriteSelected = false; s.qualityFallback = false
         let t = Take(ts: 1, text: "one", raw: "one", words: 1, audioS: 1, sttMs: 1, polishMs: 1, app: "Notes", style: "natural")
         s.addTake(t); s.addTake(Take(ts: 2, text: "two", raw: "two", words: 1, audioS: 1, sttMs: 1, polishMs: 1, app: "Notes", style: "natural"))
         s.savePending(Data([1, 2, 3]), app: "Mail", selection: "original text")
