@@ -95,8 +95,8 @@ public final class Store {
     /// Read the text around the cursor so names already on screen are spelled the same. Off until the user turns it on.
     public var useNearby: Bool { get { flag("use_nearby", false) } set { set("use_nearby", newValue) } }
     public var sounds: Bool { get { flag("sounds", true) } set { set("sounds", newValue) } }
-    /// Hardware voice processing (echo and background-noise suppression) on the microphone input.
-    public var voiceIsolation: Bool { get { flag("voice_isolation", true) } set { set("voice_isolation", newValue) } }
+    /// Hardware voice processing (echo and background-noise suppression). Off by default: it can fail on some input devices, so turn it on only if it helps.
+    public var voiceIsolation: Bool { get { flag("voice_isolation", false) } set { set("voice_isolation", newValue) } }
     /// Selected microphone UID, or empty for the system default input device.
     public var micUID: String { get { str("mic_uid", "") } set { set("mic_uid", trimmed(newValue)) } }
     /// Hide the Dock icon when the dashboard window is closed; the app stays in the menu bar.
