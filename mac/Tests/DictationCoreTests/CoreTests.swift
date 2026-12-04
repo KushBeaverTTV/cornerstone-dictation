@@ -236,7 +236,7 @@ final class StoreTests: XCTestCase {
         s.savePending(Data([1, 2, 3]), app: "Mail", selection: "original text")
         s = Store(dir: dir, vault: vault)
         XCTAssertFalse(s.holdToTalk); XCTAssertEqual(s.language, "fr"); XCTAssertEqual(s.apiKey, "abc123")
-        XCTAssertFalse(s.voiceIsolation); XCTAssertEqual(s.micUID, "usb-mic-1"); XCTAssertTrue(s.hideDockIcon)
+        XCTAssertTrue(s.voiceIsolation); XCTAssertEqual(s.micUID, "usb-mic-1"); XCTAssertTrue(s.hideDockIcon)
         XCTAssertFalse(s.rewriteSelected); XCTAssertFalse(s.qualityFallback)
         XCTAssertEqual(s.history().map(\.text), ["one", "two"])
         XCTAssertEqual(s.loadPending()?.pcm, Data([1, 2, 3])); XCTAssertEqual(s.loadPending()?.app, "Mail"); XCTAssertEqual(s.loadPending()?.selection, "original text")
