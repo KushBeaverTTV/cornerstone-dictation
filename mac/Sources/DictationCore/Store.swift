@@ -123,15 +123,21 @@ public final class Store {
 
     // The audio of a take that could not be sent, kept until it is typed or discarded.
     public var hasPending: Bool { FileManager.default.fileExists(atPath: pendingFile.path) }
-    public func savePending(_ pcm: Data, app: String) {
+    public func savePending(_ pcm: Data, app: String, selection: String = "") {
         // Written whole or not at all, so a full disk never leaves half a take to be sent as a whole one.
-        if (try? pcm.write(to: pendingFile, options: .atomic)) != nil { set("pending_app", app) }
+        if (try? pcm.write(to: pendingFile, options: .atomic)) != nil {
+            set("pending_app", app)
+            set("pending_selection", selection)
+        }
     }
-    public func loadPending() -> (pcm: Data, app: String)? {
+    public func loadPending() -> (pcm: Data, app: String, selection: String)? {
         guard let d = try? Data(contentsOf: pendingFile) else { return nil }
-        return (d, str("pending_app", ""))
+        return (d, str("pending_app", ""), str("pending_selection", ""))
     }
-    public func clearPending() { try? FileManager.default.removeItem(at: pendingFile) }
+    public func clearPending() {
+        try? FileManager.default.removeItem(at: pendingFile)
+        set("pending_selection", "")
+    }
 
     private func lines() -> [String] {
         ((try? String(contentsOf: historyFile, encoding: .utf8)) ?? "").split(separator: "\n").map(String.init)

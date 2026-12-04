@@ -167,16 +167,16 @@ import DictationCore
         if store.sounds { NSSound(named: "Pop")?.play() }
         // The text goes to the app in front now, so that is the app it is styled for.
         let app = Self.frontApp
-        if Double(pcm.count) >= Double(Live.rate) * 2 * 0.4 { store.savePending(pcm, app: app) }
+        if Double(pcm.count) >= Double(Live.rate) * 2 * 0.4 { store.savePending(pcm, app: app, selection: selectedText) }
         process(pcm, app: app, session: session)
     }
 
-    /// Sends the take that could not be sent earlier, styled for the app in front now.
+    /// Sends the take that could not be sent earlier, keeping its original dictation vs rewrite mode.
     func retry() {
         guard state == .idle, let kept = store.loadPending() else { return }
         let app = Self.frontApp
         nearby = store.useNearby ? (Typer.aroundCursor() ?? ("", "")) : ("", "")
-        selectedText = store.rewriteSelected ? (Typer.selectedText() ?? "") : ""
+        selectedText = kept.selection
         rewriting = !selectedText.isEmpty
         say(nil)
         process(kept.pcm, app: app.isEmpty ? kept.app : app, session: nil)
