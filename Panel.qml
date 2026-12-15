@@ -34,6 +34,8 @@ Panel {
   readonly property string engineName: service ? service.engineName : "local"
   readonly property string micLabel: service ? service.micLabel : ""
   readonly property string overlayStyle: service ? service.overlayStyle : "both"
+  readonly property string keyText: service ? service.keyLabel() : "Right Alt"
+  readonly property bool helperMissing: service ? service.helperMissing : false
   readonly property bool hasApiKey: service ? service.hasApiKey : false
   readonly property bool keyJustSaved: service ? service.keyJustSaved : false
 
@@ -53,11 +55,12 @@ Panel {
   }
 
   readonly property string statusText: {
+    if (helperMissing) return "Helper not installed — see the README"
     if (state === "recording") return "Listening…"
     if (state === "processing") return polishOn ? "Transcribing + polish…" : "Transcribing…"
     if (state === "error") return "Last run failed — audio kept, tap Retry"
     if (state === "nokey") return "Mistral API key missing — paste below"
-    return "Idle — hold Right Alt or press Alt+Space"
+    return "Idle — hold " + keyText + " or press Alt+Space"
   }
 
   readonly property string statusDetail: {
@@ -65,7 +68,7 @@ Panel {
       return "Enter your Mistral API key below and click Save."
     if (lastText.length > 0)
       return "Last: " + lastText
-    return "Alt+Space toggles · Right Alt push-to-talk · click icon for menu"
+    return "Alt+Space toggles · " + keyText + " push-to-talk · click icon for menu"
   }
 
   readonly property string barTooltip: {
@@ -84,6 +87,7 @@ Panel {
     rows.push({ id: "polish", label: polishOn ? "Polish: ON (tap to disable)" : "Polish: OFF (tap to enable)" })
     rows.push({ id: "style", label: "Style: " + styleName + " (tap to cycle)" })
     rows.push({ id: "engine", label: "Engine: " + engineText + " (tap to cycle)" })
+    rows.push({ id: "ptt", label: "Key: " + keyText + " (tap to cycle)" })
     rows.push({ id: "overlay", label: "Overlay: " + overlayText + " (tap to cycle)" })
     if (overlayStyle !== "off") rows.push({ id: "preview", label: "Preview screen overlay" })
     rows.push({ id: "sounds", label: soundsOn ? "Sounds: ON (tap to disable)" : "Sounds: OFF (tap to enable)" })
@@ -114,6 +118,7 @@ Panel {
     else if (id === "polish") service.polishToggle()
     else if (id === "style") service.cycleStyle()
     else if (id === "engine") service.cycleEngine()
+    else if (id === "ptt") service.cycleKey()
     else if (id === "overlay") service.cycleOverlayStyle()
     else if (id === "preview") { root.close(); service.previewOverlay() }
     else if (id === "sounds") service.soundsToggle()
@@ -542,7 +547,7 @@ Panel {
         Text {
           textFormat: Text.PlainText
           width: parent.width
-          text: "Hold Right Alt = talk · Alt+Space = toggle · Shift+K = API key · j/k + Enter navigate · Middle-click = stop"
+          text: "Hold " + root.keyText + " = talk · Alt+Space = toggle · Shift+K = API key · j/k + Enter navigate · Middle-click = stop"
           wrapMode: Text.WordWrap
           color: root.muted
           font.family: root.fontFamily

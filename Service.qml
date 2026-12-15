@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import "Keys.js" as Keys
 
 // Single session-wide service for Cornerstone Dictation: watches the status,
 // pid, transcript, API key, and config files with FileView (zero idle shell
@@ -27,6 +28,10 @@ Item {
   property bool soundsOn: true
   property string styleName: "natural"
   property string engineName: "local"
+  property string pttKey: "right-alt"
+  // True when omarchy-dictation-cornerstone (cornerstone-desktop) is not installed.
+  property bool helperMissing: false
+  readonly property string helperScript: Qt.resolvedUrl("dictation-helpers.sh").toString().replace(/^file:\/\//, "")
   property string micLabel: ""
   property string overlayStyle: "both" // both | glow | pill | off
   property bool hasApiKey: false
@@ -68,6 +73,8 @@ Item {
     if (engineName === "mistral") return "Mistral cloud"
     return "Whisper only"
   }
+
+  function keyLabel() { return Keys.label(pttKey) }
 
   function overlayLabel() {
     if (overlayStyle === "glow") return "Edge glow"
@@ -131,6 +138,15 @@ Item {
     }
   }
 
+  Process {
+    id: helperProc
+    command: ["bash", service.helperScript]
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: service.helperMissing = String(this.text || "").trim() !== "ok"
+    }
+  }
+
   // Safety-net liveness check only while recording or processing, so a dead
   // recorder PID cannot leave the widget stuck active.
   Timer {
@@ -179,6 +195,7 @@ Item {
           service.soundsOn = d.sounds !== false
           service.styleName = String(d.style || "natural").slice(0, 32)
           service.engineName = String(d.stt_engine || "local").slice(0, 32)
+          service.pttKey = String(d.ptt_key || "right-alt").slice(0, 32)
           service.micLabel = String(d.mic_label || "").slice(0, 80)
           var ov = String(d.overlay_style || "both")
           service.overlayStyle = (ov === "both" || ov === "glow" || ov === "pill" || ov === "off") ? ov : "both"
@@ -252,6 +269,7 @@ Item {
   Component.onCompleted: Qt.callLater(function() {
     probeStatus()
     refreshConfig()
+    helperProc.running = true
   })
 
   // ---- actions
@@ -310,6 +328,10 @@ Item {
     var i = order.indexOf(engineName)
     var next = order[(i < 0 ? 0 : i + 1) % order.length]
     exec(["omarchy-dictation-cornerstone", "engine", next], true)
+  }
+
+  function cycleKey() {
+    exec(["omarchy-dictation-cornerstone", "key", "next"], true)
   }
 
   function cycleOverlayStyle() {
