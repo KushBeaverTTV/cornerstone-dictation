@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Five sound bars; used before Android 8, the adaptive icon in mipmap-anydpi-v26 after. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#202124" android:pathData="M0,0h108v108h-108z" />
+    <path android:fillColor="#FFFFFF" android:pathData="M30,46h6v16h-6z M41,38h6v32h-6z M52,30h6v48h-6z M63,40h6v28h-6z M74,47h6v14h-6z" />
+</vector>
