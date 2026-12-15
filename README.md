@@ -10,7 +10,9 @@ Push-to-talk dictation for Omarchy: a bar widget that shows idle, listening or t
 
 - A bar icon with the state: idle, listening, transcribing, or helper not installed.
 - A panel with start and stop, polish on or off, dictation style, engine, push-to-talk key, overlay style, sounds, and the last transcript.
-- Push-to-talk: hold the key (Right Alt by default; Right Ctrl or Right Super can be chosen in the panel). Alt+Space toggles dictation. Middle-click the icon to stop.
+- Push-to-talk: hold the key (Right Alt by default; Right Ctrl or Right Super can be chosen in the panel). Alt+Space toggles dictation.
+- Right-click the icon: start or stop dictation. Middle-click the icon: emergency stop, which cancels the current run.
+- Left-click the icon: the panel.
 - A screen overlay while recording: an edge glow and a small HUD at the bottom of the screen. Set it to glow, HUD, both or off.
 
 ## What you need
