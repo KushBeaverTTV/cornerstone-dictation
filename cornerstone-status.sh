@@ -9,6 +9,21 @@ key_file="${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/dictation-cornerstone/api_ke
 # "nokey" only matters when the Mistral engine is selected; local engines
 # record fine without a key.
 cfg_file="${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/dictation-cornerstone/config.json"
+if grep -q '"stt_engine"[[:space:]]*:[[:space:]]*"wispr"' "$cfg_file" 2>/dev/null; then
+  if ! pgrep -f '(mount_[Ww]ispr[^/]*/Wispr Flow|/usr/lib/wispr-flow/wispr-flow)([[:space:]]|$)' >/dev/null 2>&1 \
+     && ! busctl --user --timeout=1 call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus NameHasOwner s ai.wispr.Flow 2>/dev/null | grep -q true; then
+    echo idle
+    exit 0
+  fi
+  log="${XDG_CACHE_HOME:-$HOME/.cache}/wispr-flow/launcher.log"
+  status=$(grep -a "updateDictationStatus:" "$log" 2>/dev/null | tail -1 | sed -E 's/.*updateDictationStatus: ([a-z]+).*/\1/')
+  case "$status" in
+    listening) echo recording ;;
+    processing|starting|stopping) echo processing ;;
+    *) echo idle ;;
+  esac
+  exit 0
+fi
 if [[ ! -s $key_file ]] && [[ -z ${MISTRAL_API_KEY:-} ]] && grep -q '"stt_engine"[[:space:]]*:[[:space:]]*"mistral"' "$cfg_file" 2>/dev/null; then
   echo nokey
   exit 0
