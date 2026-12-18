@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Effects
 import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Wayland
@@ -10,8 +11,9 @@ import qs.Ui
 // - Voice-reactive theme-colored edge glow along the bottom and lower sides
 //   of the focused screen (with a sharp neon scanline and scanning sweep while
 //   transcribing/polishing).
-// - Compact Cornerstone HUD pill at bottom center with keystone mark, live
-//   13-bar symmetrical waveform, and status / elapsed timer.
+// - Cornerstone pill at bottom center (cut corners, keystone mark, 13-bar
+//   voice waveform, status and timer). After a run it says how it ended:
+//   typed (and where), didn't hear you, or didn't work.
 //
 // Visual-only click-through layer-shell surface (never takes focus or blocks input).
 Item {
@@ -33,7 +35,11 @@ Item {
   readonly property string effectiveState: previewPhase !== "" ? previewPhase : (service ? service.state : "idle")
   readonly property bool isRecording: effectiveState === "recording"
   readonly property bool isProcessing: effectiveState === "processing"
-  readonly property bool active: enabledBySetting && (isRecording || isProcessing)
+  readonly property bool isLive: isRecording || isProcessing
+  // After a run the pill stays a moment to say how it ended.
+  readonly property string resultKind: previewPhase !== "" ? "" : (service ? service.resultKind : "")
+  readonly property bool hasResult: !isLive && resultKind !== ""
+  readonly property bool active: enabledBySetting && (isLive || (hasResult && showPill))
 
   // Keep OverlayWindow mapped slightly past active -> false so exit fade completes.
   property bool windowMapped: false
@@ -135,6 +141,7 @@ Item {
         restart()
       } else {
         overlay.stopPreview()
+        if (overlay.service) overlay.service.showResult("typed", "Preview")
       }
     }
   }
@@ -149,7 +156,14 @@ Item {
   readonly property color surfaceColor: Util.alpha(Commons.Color.background, 0.93)
   readonly property color fgColor: Commons.Color.foreground
   readonly property color mutedColor: Qt.darker(fgColor, 1.45)
-  readonly property string iconPath: Qt.resolvedUrl("assets/cornerstone.png")
+  // Cornerstone brand for the pill: black, pure yellow, white.
+  readonly property color brandYellow: "#FFFF00"
+  readonly property color brandRed: "#FF3B4E"
+  readonly property color brandFaint: "#5D5D68"
+  readonly property color pillColor: isRecording || isProcessing ? brandYellow
+    : resultKind === "typed" ? "#FFFFFF"
+    : resultKind === "failed" ? brandRed
+    : brandFaint
 
   PanelWindow {
     id: win
@@ -190,6 +204,8 @@ Item {
         id: glowLayer
         anchors.fill: parent
         visible: overlay.showGlow
+        opacity: overlay.isLive ? 1 : 0
+        Behavior on opacity { NumberAnimation { duration: Style.duration(140); easing.type: Easing.OutCubic } }
 
         // Glow intensity responds strongly to voice while recording, pulses gently while processing
         readonly property real energy: overlay.isRecording
@@ -348,15 +364,16 @@ Item {
         }
       }
 
-      // ---- 2. Cornerstone bottom-center HUD pill ----
+      // ---- 2. Cornerstone pill, bottom center of the focused screen ----
       Item {
         id: hudAnchor
         visible: overlay.showPill
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: Style.space(28)
-        width: hudCard.width
-        height: hudCard.height
+        anchors.bottomMargin: Style.space(30)
+        width: hudRow.implicitWidth + Style.space(32)
+        height: Style.space(50)
+        Behavior on width { NumberAnimation { duration: Style.duration(160); easing.type: Easing.OutCubic } }
 
         scale: overlay.active ? 1.0 : 0.96
         Behavior on scale {
@@ -367,138 +384,108 @@ Item {
           }
         }
 
-        // Subtle outer halo behind the HUD pill
-        Rectangle {
-          anchors.centerIn: hudCard
-          width: hudCard.width + Style.space(12)
-          height: hudCard.height + Style.space(12)
-          radius: hudCard.radius + Style.space(6)
-          color: Util.alpha(overlay.accentColor, overlay.isRecording
-            ? (0.10 + overlay.smoothLevel * 0.16)
-            : 0.10)
+        CutBox {
+          id: hudCard
+          anchors.fill: parent
+          cut: Style.space(10)
+          fillColor: Util.alpha("#08080A", 0.95)
+          strokeColor: overlay.isRecording
+            ? Util.alpha(overlay.brandYellow, 0.75 + overlay.smoothLevel * 0.25)
+            : overlay.pillColor
+          strokeWidth: 1.5
+
+          layer.enabled: overlay.isLive
+          layer.effect: MultiEffect {
+            shadowEnabled: true
+            shadowColor: overlay.brandYellow
+            shadowBlur: 0.55
+            shadowOpacity: overlay.isRecording ? 0.35 + overlay.smoothLevel * 0.35 : 0.3
+            shadowHorizontalOffset: 0
+            shadowVerticalOffset: 0
+            autoPaddingEnabled: true
+          }
         }
 
-        Rectangle {
-          id: hudCard
-          width: hudRow.implicitWidth + Style.space(28)
-          height: Style.space(46)
-          radius: Math.max(Style.cornerRadius, Style.space(8))
-          color: overlay.surfaceColor
-          border.width: Math.max(1, Style.space(1.5))
-          border.color: overlay.isRecording
-            ? Util.alpha(overlay.accentColor, 0.72 + overlay.smoothLevel * 0.28)
-            : Util.alpha(overlay.accentColor, 0.65)
+        Row {
+          id: hudRow
+          anchors.centerIn: parent
+          spacing: Style.space(14)
 
-          // Top razor highlight line (Cornerstone / Cyberpunk accent bar)
-          Rectangle {
-            anchors.top: parent.top
-            anchors.horizontalCenter: parent.horizontalCenter
-            width: parent.width * 0.55
-            height: 2
-            radius: 1
-            color: overlay.isRecording ? overlay.edgeSecondary : overlay.accentColor
-            opacity: 0.9
+          Keystone {
+            anchors.verticalCenter: parent.verticalCenter
+            width: Style.space(26)
+            height: Style.space(26)
+            filled: overlay.isRecording
+            color: overlay.pillColor
+            barColor: "#000000"
           }
 
+          // 13 bars: your voice while listening, a travelling pulse while working,
+          // then a calm line in the result colour.
           Row {
-            id: hudRow
-            anchors.centerIn: parent
-            spacing: Style.space(12)
+            id: waveRow
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: Style.space(3)
+            height: Style.space(24)
 
-            // Keystone emblem + live ring
-            Item {
-              width: Style.space(26)
-              height: Style.space(26)
-              anchors.verticalCenter: parent.verticalCenter
-
+            Repeater {
+              model: 13
               Rectangle {
-                anchors.fill: parent
-                radius: width / 2
-                color: Util.alpha(overlay.isRecording ? overlay.edgeSecondary : overlay.accentColor, 0.16)
-                border.width: 1.5
-                border.color: overlay.isRecording ? overlay.edgeSecondary : overlay.accentColor
-              }
-
-              Image {
-                anchors.centerIn: parent
-                width: Style.space(18)
-                height: Style.space(18)
-                source: overlay.iconPath
-                sourceSize.width: 48
-                sourceSize.height: 48
-                fillMode: Image.PreserveAspectFit
-                smooth: true
-                mipmap: true
-              }
-            }
-
-            // 13-bar symmetrical voice-reactive waveform / processing wave
-            Row {
-              id: waveRow
-              anchors.verticalCenter: parent.verticalCenter
-              spacing: Style.space(3)
-              height: Style.space(24)
-
-              Repeater {
-                model: 13
-                Rectangle {
-                  required property int index
-                  readonly property real targetFraction: {
-                    if (overlay.isRecording) {
-                      var arr = overlay.activeBars
-                      var v = (arr && index < arr.length) ? Number(arr[index]) : 0.15
-                      return Math.max(0.14, Math.min(1.0, isNaN(v) ? 0.15 : v))
-                    }
-                    // Processing: sleek travelling neon pulse
+                required property int index
+                readonly property real targetFraction: {
+                  if (overlay.isRecording) {
+                    var arr = overlay.activeBars
+                    var v = (arr && index < arr.length) ? Number(arr[index]) : 0.15
+                    return Math.max(0.14, Math.min(1.0, isNaN(v) ? 0.15 : v))
+                  }
+                  if (overlay.isProcessing) {
                     var wave = 0.5 + 0.5 * Math.sin(overlay.animPhase * 2.4 - index * 0.55)
                     return 0.18 + wave * 0.68
                   }
-                  width: Math.max(2, Style.space(3))
-                  height: Math.max(Style.space(4), Math.round(waveRow.height * targetFraction))
-                  radius: width / 2
-                  anchors.verticalCenter: parent.verticalCenter
-                  color: {
-                    if (overlay.isProcessing) return overlay.accentColor
-                    // Center bars glow hot orange-yellow on peaks; outer bars stay sharp theme yellow
-                    var dist = Math.abs(index - 6)
-                    return (dist <= 2 && targetFraction > 0.55) ? overlay.hotColor : overlay.accentColor
-                  }
-                  opacity: 0.72 + targetFraction * 0.28
+                  if (overlay.resultKind === "typed") return Math.abs(index - 6) <= 1 ? 0.5 : 0.22
+                  return 0.14
+                }
+                width: Math.max(2, Style.space(3))
+                height: Math.max(Style.space(3), Math.round(waveRow.height * targetFraction))
+                anchors.verticalCenter: parent.verticalCenter
+                color: overlay.pillColor
+                opacity: overlay.isLive ? 0.7 + targetFraction * 0.3 : 0.9
 
-                  Behavior on height {
-                    enabled: Style.duration(55) > 0
-                    NumberAnimation { duration: Style.duration(55); easing.type: Easing.OutCubic }
-                  }
+                Behavior on height {
+                  enabled: Style.duration(55) > 0
+                  NumberAnimation { duration: Style.duration(55); easing.type: Easing.OutCubic }
                 }
               }
             }
+          }
 
-            // Crisp monospace status label + timer
-            Column {
-              anchors.verticalCenter: parent.verticalCenter
-              spacing: 0
+          Column {
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: Style.space(1)
 
-              Text {
-                textFormat: Text.PlainText
-                text: overlay.isRecording
-                  ? "LISTENING"
-                  : (overlay.service && overlay.service.polishOn ? "POLISHING" : "TRANSCRIBING")
-                color: overlay.accentColor
-                font.family: Style.font.family
-                font.pixelSize: Style.font.caption
-                font.bold: true
-                font.letterSpacing: 0.8
-              }
+            Text {
+              textFormat: Text.PlainText
+              text: overlay.isRecording ? "LISTENING"
+                : overlay.isProcessing ? "WORKING"
+                : overlay.resultKind === "typed" ? "TYPED"
+                : overlay.resultKind === "failed" ? "DIDN'T WORK"
+                : "DIDN'T HEAR YOU"
+              color: overlay.pillColor
+              font.family: Style.font.family
+              font.pixelSize: Style.font.caption
+              font.bold: true
+              font.letterSpacing: 2
+            }
 
-              Text {
-                textFormat: Text.PlainText
-                text: overlay.isRecording
-                  ? overlay.formatElapsed(overlay.previewPhase !== "" ? overlay.previewSeconds : overlay.elapsedSeconds)
-                  : (overlay.service ? overlay.service.engineLabel() : "Cornerstone")
-                color: overlay.mutedColor
-                font.family: Style.font.family
-                font.pixelSize: Math.max(9, Style.font.caption - 1)
-              }
+            Text {
+              textFormat: Text.PlainText
+              text: overlay.isRecording
+                ? overlay.formatElapsed(overlay.previewPhase !== "" ? overlay.previewSeconds : overlay.elapsedSeconds)
+                : overlay.isProcessing ? "tidying your words"
+                : (overlay.service ? overlay.service.resultDetail : "")
+              color: "#9A9AA6"
+              font.family: Style.font.family
+              font.pixelSize: Math.max(10, Style.font.caption - 1)
             }
           }
         }

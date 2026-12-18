@@ -17,6 +17,8 @@ Item {
     + "/omarchy-dictation-cornerstone"
   readonly property string configDir: (Quickshell.env("XDG_CONFIG_HOME") || (home + "/.config"))
     + "/omarchy/dictation-cornerstone"
+  readonly property string cacheDir: (Quickshell.env("XDG_CACHE_HOME") || (home + "/.cache"))
+    + "/wispr-flow"
   readonly property string statusScript: Qt.resolvedUrl("cornerstone-status.sh").toString().replace(/^file:\/\//, "")
   readonly property string levelsScript: Qt.resolvedUrl("cornerstone-levels.py").toString().replace(/^file:\/\//, "")
 
@@ -26,8 +28,10 @@ Item {
   property bool polishOn: true
   property bool soundsOn: true
   property string styleName: "natural"
-  property string engineName: "local"
+  property string engineName: "wispr"
+  property string pttKey: "right-alt"
   property string micLabel: ""
+  property string micTarget: ""
   property string overlayStyle: "both" // both | glow | pill | off
   property bool hasApiKey: false
   property bool keyJustSaved: false
@@ -43,10 +47,71 @@ Item {
 
   property bool probePending: false
 
+  // How the last dictation ended, shown briefly by the screen pill:
+  // "" | typed | missed | failed, with a short line of detail.
+  property string resultKind: ""
+  property string resultDetail: ""
+  property string _prevState: "idle"
+  property bool _awaitingText: false
+
   onRecordingChanged: {
     if (!recording) {
       audioLevel = 0.0
     }
+  }
+
+  function showResult(kind, detail) {
+    _awaitingText = false
+    resultWait.stop()
+    resultKind = kind
+    resultDetail = String(detail || "").slice(0, 60)
+    resultClear.restart()
+  }
+
+  function clearResult() {
+    resultClear.stop()
+    resultKind = ""
+    resultDetail = ""
+  }
+
+  function wordCount(t) {
+    var w = String(t || "").trim().split(/\s+/)
+    return w.length === 1 && w[0] === "" ? 0 : w.length
+  }
+
+  onStateChanged: {
+    var was = _prevState
+    _prevState = state
+    if (state === "recording") { clearResult(); return }
+    if (state === "error" && (was === "recording" || was === "processing")) {
+      showResult("failed", "Audio kept. Retry is in the menu.")
+      return
+    }
+    // Cornerstone engines report through last_text; Wispr through its log.
+    if (engineName !== "wispr" && state === "idle" && (was === "processing" || was === "recording")) {
+      _awaitingText = true
+      resultWait.restart()
+    }
+  }
+
+  onLastTextChanged: {
+    if (_awaitingText) {
+      var n = wordCount(lastText)
+      showResult("typed", n === 1 ? "1 word" : n + " words")
+    }
+  }
+
+  // No new text shortly after a run ended: nothing was heard.
+  Timer {
+    id: resultWait
+    interval: 900
+    onTriggered: if (service._awaitingText) service.showResult("missed", "Nothing was typed")
+  }
+
+  Timer {
+    id: resultClear
+    interval: 1900
+    onTriggered: service.clearResult()
   }
 
   function probeStatus() {
@@ -63,10 +128,17 @@ Item {
   }
 
   function engineLabel() {
+    if (engineName === "wispr") return "Wispr Flow"
     if (engineName === "qwen") return "Qwen + Whisper check"
     if (engineName === "cpu") return "CPU local"
     if (engineName === "mistral") return "Mistral cloud"
-    return "Whisper only"
+    return "Cornerstone"
+  }
+
+  function keyLabel() {
+    if (pttKey === "right-ctrl") return "Right Ctrl"
+    if (pttKey === "right-super") return "Right Super"
+    return "Right Alt"
   }
 
   function overlayLabel() {
@@ -131,6 +203,38 @@ Item {
     }
   }
 
+  // Instant event-driven Wispr Flow log tailer (zero memory, zero polling):
+  // reacts within milliseconds whenever Wispr Flow logs updateDictationStatus.
+  Process {
+    id: wisprLogProc
+    running: service.engineName === "wispr"
+    command: ["tail", "-F", "-n", "0", service.cacheDir + "/launcher.log"]
+    stdout: SplitParser {
+      onRead: function(line) {
+        var text = String(line || "")
+        // "Paste initiated, text length: 76, html: no, app: kitty, chunking: none"
+        var paste = text.match(/Paste initiated, text length: (\d+)[^,]*,[^,]*, app: ([^,{]{1,40})/)
+        if (paste) {
+          var app = paste[2].trim()
+          service.showResult("typed", app.length > 0 && app !== "unknown" ? "Typed into " + app : "Typed")
+          return
+        }
+        // "Text lengths - ASR: 0 chars, LLM: 0 chars, To paste: 0 chars"
+        var lens = text.match(/Text lengths - ASR: (\d+) chars.*To paste: (\d+) chars/)
+        if (lens) {
+          if (Number(lens[2]) === 0) service.showResult("missed", "Nothing was typed")
+          return
+        }
+        var m = text.match(/updateDictationStatus:\s+([a-z]+)/)
+        if (!m) return
+        var st = m[1]
+        if (st === "listening") service.state = "recording"
+        else if (st === "processing" || st === "starting" || st === "stopping") service.state = "processing"
+        else if (st === "idle" || st === "dismissed") service.state = "idle"
+      }
+    }
+  }
+
   // Safety-net liveness check only while recording or processing, so a dead
   // recorder PID cannot leave the widget stuck active.
   Timer {
@@ -178,8 +282,10 @@ Item {
           service.polishOn = d.polish !== false
           service.soundsOn = d.sounds !== false
           service.styleName = String(d.style || "natural").slice(0, 32)
-          service.engineName = String(d.stt_engine || "local").slice(0, 32)
+          service.engineName = String(d.stt_engine || "wispr").slice(0, 32)
+          service.pttKey = String(d.ptt_key || "right-alt").slice(0, 32)
           service.micLabel = String(d.mic_label || "").slice(0, 80)
+          service.micTarget = String(d.mic_target || "").slice(0, 160)
           var ov = String(d.overlay_style || "both")
           service.overlayStyle = (ov === "both" || ov === "glow" || ov === "pill" || ov === "off") ? ov : "both"
         } catch (e) {}
@@ -223,10 +329,15 @@ Item {
   }
 
   // Live voice-level tailer: runs ONLY while actively recording and overlay is enabled.
+  // Under Wispr Flow (which doesn't write recording.wav), sample the live PipeWire mic.
   Process {
     id: levelsProc
     running: service.recording && service.overlayStyle !== "off"
-    command: ["python3", service.levelsScript, service.stateDir + "/recording.wav"]
+    command: service.engineName === "wispr"
+      ? (service.micTarget.length > 0
+          ? ["python3", service.levelsScript, "--mic", service.micTarget]
+          : ["python3", service.levelsScript, "--mic"])
+      : ["python3", service.levelsScript, service.stateDir + "/recording.wav"]
     stdout: SplitParser {
       onRead: function(line) {
         var parts = String(line || "").trim().split(/\s+/)
@@ -278,7 +389,10 @@ Item {
     dictationOverlay.startPreview()
   }
 
-  function dictateStart() { exec(["omarchy-dictation", "start"], true) }
+  // A click is not a held key: "start" is the hold-to-talk press (Wispr ends
+  // it as soon as it sees no key held), so the menu row goes through toggle,
+  // which starts hands-free. The row only shows while nothing is recording.
+  function dictateStart() { exec(["omarchy-dictation", "toggle"], true) }
   function dictateStop() { exec(["omarchy-dictation", "stop"], true) }
   function dictateToggle() { exec(["omarchy-dictation", "toggle"], true) }
   function emergencyStop() { dictationOverlay.stopPreview(); exec(["omarchy-dictation-cornerstone", "panic"], true) }
@@ -290,37 +404,45 @@ Item {
     exec(["omarchy-launch-tui", "sh", "-c", 'less +G "$1"', "sh", stateDir + "/last.log"], false)
   }
 
+  // Setters change the shown value at once; the config refresh confirms it.
   function polishToggle() {
-    exec(["omarchy-dictation-cornerstone", polishOn ? "polish-off" : "polish-on"], true)
+    var on = !polishOn
+    polishOn = on
+    exec(["omarchy-dictation-cornerstone", on ? "polish-on" : "polish-off"], true)
   }
 
   function soundsToggle() {
-    exec(["omarchy-dictation-cornerstone", soundsOn ? "sounds-off" : "sounds-on"], true)
+    var on = !soundsOn
+    soundsOn = on
+    exec(["omarchy-dictation-cornerstone", on ? "sounds-on" : "sounds-off"], true)
   }
 
-  function cycleStyle() {
-    var order = ["natural", "chat", "email", "code"]
-    var i = order.indexOf(styleName)
-    var next = order[(i < 0 ? 0 : i + 1) % order.length]
-    exec(["omarchy-dictation-cornerstone", "style", next], true)
+  function setStyle(v) {
+    if (["natural", "chat", "email", "code"].indexOf(v) < 0 || v === styleName) return
+    styleName = v
+    exec(["omarchy-dictation-cornerstone", "style", v], true)
   }
 
-  function cycleEngine() {
-    var order = ["qwen", "local", "cpu", "mistral"]
-    var i = order.indexOf(engineName)
-    var next = order[(i < 0 ? 0 : i + 1) % order.length]
-    exec(["omarchy-dictation-cornerstone", "engine", next], true)
+  function setEngine(v) {
+    if (v !== "wispr" && v !== "cornerstone") return
+    if ((v === "wispr") === (engineName === "wispr")) return
+    engineName = v === "wispr" ? "wispr" : "qwen"
+    exec(["omarchy-dictation-cornerstone", "engine", v], true)
   }
 
-  function cycleOverlayStyle() {
-    var order = ["both", "glow", "pill", "off"]
-    var i = order.indexOf(overlayStyle)
-    var next = order[(i < 0 ? 0 : i + 1) % order.length]
-    overlayStyle = next
+  function setKey(v) {
+    if (["right-alt", "right-ctrl", "right-super"].indexOf(v) < 0 || v === pttKey) return
+    pttKey = v
+    exec(["omarchy-dictation-cornerstone", "key", v], true)
+  }
+
+  function setOverlay(v) {
+    if (["both", "glow", "pill", "off"].indexOf(v) < 0 || v === overlayStyle) return
+    overlayStyle = v
     exec([
       "bash", "-c",
       "mkdir -p \"$1\"; f=\"$1/config.json\"; [ -f \"$f\" ] || echo '{}' > \"$f\"; tmp=$(mktemp) && jq --arg v \"$2\" '.overlay_style = $v' \"$f\" > \"$tmp\" && mv \"$tmp\" \"$f\" && chmod 600 \"$f\"",
-      "sh", configDir, next
+      "sh", configDir, v
     ], true)
   }
 
@@ -336,6 +458,7 @@ Item {
     function stop(): string { service.dictateStop(); return "stopping" }
     function panic(): string { service.emergencyStop(); return "emergency stop" }
     function preview(): string { service.previewOverlay(); return "previewing" }
+    function result(kind: string): string { service.showResult(kind, kind === "typed" ? "Preview" : kind === "failed" ? "Audio kept. Retry is in the menu." : "Nothing was typed"); return kind }
     function refresh(): string { service.probeStatus(); service.refreshConfig(); return "ok" }
   }
 }
