@@ -36,12 +36,10 @@ Panel {
   readonly property string pttKey: service ? service.pttKey : "right-alt"
   readonly property string keyText: service ? service.keyLabel() : "Right Alt"
   readonly property string overlayStyle: service ? service.overlayStyle : "both"
-  readonly property bool hasApiKey: service ? service.hasApiKey : false
-  readonly property bool keyJustSaved: service ? service.keyJustSaved : false
 
   readonly property bool recording: dictState === "recording"
   readonly property bool processing: dictState === "processing"
-  readonly property bool broken: dictState === "error" || dictState === "nokey"
+  readonly property bool broken: dictState === "error"
   readonly property bool live: recording || processing
   readonly property bool usesWispr: engineName === "wispr"
 
@@ -50,7 +48,6 @@ Panel {
   readonly property string hintText: {
     if (recording) return "Talk now. Text goes where your cursor is."
     if (processing) return "Tidying your words…"
-    if (dictState === "nokey") return "This engine needs a Mistral key. Add it below."
     if (dictState === "error") return "The last try failed. Retry is below."
     return "or hold " + keyText + " to talk"
   }
@@ -59,15 +56,12 @@ Panel {
     if (recording) return "Dictation · listening"
     if (processing) return "Dictation · working"
     if (dictState === "error") return "Dictation · last try failed"
-    if (dictState === "nokey") return "Dictation · Mistral key missing"
     return "Dictation · hold " + keyText + " or press Alt+Space"
   }
 
   // Keyboard cursor runs over these rows, top to bottom.
   readonly property var rows: ["go", "engine", "style", "polish", "key", "overlay", "sounds"]
   property int cursor: -1
-  property bool showApiKey: false
-  property bool editKey: false
 
   readonly property var engineOptions: [{ value: "wispr", label: "Wispr" }, { value: "cornerstone", label: "Cornerstone" }]
   readonly property var styleOptions: [{ value: "natural", label: "Natural" }, { value: "chat", label: "Chat" }, { value: "email", label: "Email" }, { value: "code", label: "Code" }]
@@ -76,8 +70,6 @@ Panel {
 
   onOpenedChanged: {
     cursor = -1
-    showApiKey = false
-    editKey = false
     if (opened && service) {
       service.probeStatus()
       service.refreshConfig()
@@ -197,7 +189,6 @@ Panel {
       id: keyCatcher
       anchors.fill: parent
       implicitHeight: column.implicitHeight
-      blocked: apiKeyField.activeFocus
       onCloseRequested: root.close()
       onTabRequested: function(direction) { root.switchPanel(direction) }
       onMoveRequested: function(dx, dy) {
@@ -220,7 +211,6 @@ Panel {
         if (t === "d" || t === "D") root.service.dictateToggle()
         else if (t === "l" || t === "L") { root.service.openLog(); root.close() }
         else if (t === "c" || t === "C") { root.service.copyLast(); root.close() }
-        else if ((t === "k" || t === "K") && !root.usesWispr) { root.editKey = true; apiKeyField.forceActiveFocus() }
       }
 
       clip: true
@@ -438,99 +428,6 @@ Panel {
             checked: root.polishOn
             hasCursor: root.cursor === 3
             onToggled: if (root.service) root.service.polishToggle()
-          }
-        }
-
-        // Mistral key: only for the Cornerstone engines, which can use it.
-        Rectangle {
-          visible: !root.usesWispr
-          width: parent.width
-          height: keyCol.implicitHeight + Math.round(Style.space(16))
-          color: root.raised
-          border.width: root.dictState === "nokey" || apiKeyField.activeFocus ? 1 : 0
-          border.color: apiKeyField.activeFocus ? root.yellow : root.red
-
-          Column {
-            id: keyCol
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.top: parent.top
-            anchors.margins: Style.space(8)
-            spacing: Style.space(6)
-
-            Item {
-              width: parent.width
-              height: keyTitle.implicitHeight
-              Label { id: keyTitle; text: "Mistral key"; color: "#CFCFD6" }
-              Label {
-                anchors.right: parent.right
-                text: root.keyJustSaved ? "Saved" : root.hasApiKey ? (root.editKey ? "Cancel" : "Saved · change") : "Add key"
-                color: root.hasApiKey || root.keyJustSaved ? root.yellow : root.red
-                font.bold: true
-                MouseArea {
-                  anchors.fill: parent
-                  cursorShape: Qt.PointingHandCursor
-                  onClicked: {
-                    root.editKey = !root.editKey
-                    if (root.editKey) apiKeyField.forceActiveFocus()
-                    else keyCatcher.forceActiveFocus()
-                  }
-                }
-              }
-            }
-
-            Row {
-              visible: root.editKey || !root.hasApiKey
-              width: parent.width
-              spacing: Style.space(6)
-
-              TextField {
-                id: apiKeyField
-                width: parent.width - saveBtn.width - Style.space(6)
-                height: Math.round(Style.space(28))
-                verticalPadding: Style.space(3)
-                font.pixelSize: Style.font.caption
-                password: true
-                revealed: root.showApiKey
-                placeholderText: "Paste your Mistral key"
-
-                function commitKey() {
-                  if (!root.service) return
-                  if (root.service.saveApiKey(apiKeyField.text)) {
-                    apiKeyField.text = ""
-                    root.editKey = false
-                    keyCatcher.forceActiveFocus()
-                  }
-                }
-                onAccepted: commitKey()
-                Keys.onEscapePressed: function(event) {
-                  apiKeyField.text = ""
-                  root.editKey = false
-                  keyCatcher.forceActiveFocus()
-                  event.accepted = true
-                }
-              }
-
-              Rectangle {
-                id: saveBtn
-                readonly property bool canSave: apiKeyField.text.trim().length > 0
-                width: Math.round(Style.space(52))
-                height: Math.round(Style.space(28))
-                color: canSave ? root.yellow : "#1C1C22"
-                Label {
-                  anchors.centerIn: parent
-                  text: "Save"
-                  color: saveBtn.canSave ? root.ink : root.faint
-                  font.bold: true
-                }
-                MouseArea {
-                  anchors.fill: parent
-                  enabled: saveBtn.canSave
-                  cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-                  onClicked: apiKeyField.commitKey()
-                }
-              }
-            }
           }
         }
 

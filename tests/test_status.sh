@@ -8,7 +8,6 @@ trap 'rm -rf "$TMP"' EXIT
 
 export XDG_STATE_HOME="$TMP/state"
 export XDG_CONFIG_HOME="$TMP/config"
-unset MISTRAL_API_KEY
 mkdir -p "$XDG_STATE_HOME/omarchy-dictation-cornerstone" "$XDG_CONFIG_HOME/omarchy/dictation-cornerstone"
 
 assert_eq() {
@@ -33,11 +32,5 @@ assert_eq "$(bash "$SCRIPT")" "idle" "unknown status falls back to idle"
 echo "$$" > "$XDG_STATE_HOME/omarchy-dictation-cornerstone/record.pid"
 assert_eq "$(bash "$SCRIPT")" "recording" "live pid reports recording"
 rm -f "$XDG_STATE_HOME/omarchy-dictation-cornerstone/record.pid"
-
-printf '{"stt_engine":"mistral"}\n' > "$XDG_CONFIG_HOME/omarchy/dictation-cornerstone/config.json"
-assert_eq "$(bash "$SCRIPT")" "nokey" "mistral without key reports nokey"
-
-echo "secret" > "$XDG_CONFIG_HOME/omarchy/dictation-cornerstone/api_key"
-assert_eq "$(bash "$SCRIPT")" "idle" "mistral with key reports status"
 
 echo "PASS cornerstone.panel status tests"

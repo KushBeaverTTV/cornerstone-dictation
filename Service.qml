@@ -3,9 +3,9 @@ import Quickshell
 import Quickshell.Io
 
 // Single session-wide service for Cornerstone Dictation: watches the status,
-// pid, transcript, API key, and config files with FileView (zero idle shell
-// polling), streams live audio levels only while recording, hosts the screen
-// visual overlay, and owns the single `cornerstone` IPC target across monitors.
+// pid, transcript, and config files with FileView (zero idle shell polling),
+// streams live audio levels only while recording, hosts the screen visual
+// overlay, and owns the single `cornerstone` IPC target across monitors.
 Item {
   id: service
 
@@ -22,7 +22,7 @@ Item {
   readonly property string statusScript: Qt.resolvedUrl("cornerstone-status.sh").toString().replace(/^file:\/\//, "")
   readonly property string levelsScript: Qt.resolvedUrl("cornerstone-levels.py").toString().replace(/^file:\/\//, "")
 
-  // idle | recording | processing | error | nokey
+  // idle | recording | processing | error
   property string state: "idle"
   property string lastText: ""
   property bool polishOn: true
@@ -33,8 +33,6 @@ Item {
   property string micLabel: ""
   property string micTarget: ""
   property string overlayStyle: "both" // both | glow | pill | off
-  property bool hasApiKey: false
-  property bool keyJustSaved: false
 
   // Live audio level (0..1) and 13 symmetrical bars, updated only while recording
   property real audioLevel: 0.0
@@ -42,7 +40,7 @@ Item {
 
   readonly property bool recording: state === "recording"
   readonly property bool processing: state === "processing"
-  readonly property bool broken: state === "error" || state === "nokey"
+  readonly property bool broken: state === "error"
   readonly property bool live: recording || processing
 
   property bool probePending: false
@@ -131,7 +129,6 @@ Item {
     if (engineName === "wispr") return "Wispr Flow"
     if (engineName === "qwen") return "Qwen + Whisper check"
     if (engineName === "cpu") return "CPU local"
-    if (engineName === "mistral") return "Mistral cloud"
     return "Cornerstone"
   }
 
@@ -187,22 +184,6 @@ Item {
     onFileChanged: { reload(); service.refreshConfig(); service.probeStatus() }
   }
 
-  FileView {
-    id: keyFileView
-    path: service.configDir + "/api_key"
-    watchChanges: true
-    printErrors: false
-    onLoaded: {
-      service.hasApiKey = String(text() || "").trim().length > 0
-      service.probeStatus()
-    }
-    onFileChanged: reload()
-    onLoadFailed: {
-      service.hasApiKey = Boolean(Quickshell.env("MISTRAL_API_KEY"))
-      service.probeStatus()
-    }
-  }
-
   // Instant event-driven Wispr Flow log tailer (zero memory, zero polling):
   // reacts within milliseconds whenever Wispr Flow logs updateDictationStatus.
   Process {
@@ -250,13 +231,6 @@ Item {
     onTriggered: { service.refreshConfig(); service.probeStatus() }
   }
 
-  Timer {
-    id: keySavedTimer
-    interval: 2500
-    repeat: false
-    onTriggered: service.keyJustSaved = false
-  }
-
   Process {
     id: statusProc
     command: ["bash", service.statusScript]
@@ -264,7 +238,7 @@ Item {
       waitForEnd: true
       onStreamFinished: {
         var s = String(this.text || "").trim()
-        if (s === "idle" || s === "recording" || s === "processing" || s === "error" || s === "nokey")
+        if (s === "idle" || s === "recording" || s === "processing" || s === "error")
           service.state = s
       }
     }
@@ -290,41 +264,6 @@ Item {
           service.overlayStyle = (ov === "both" || ov === "glow" || ov === "pill" || ov === "off") ? ov : "both"
         } catch (e) {}
       }
-    }
-  }
-
-  // Write API key over stdin (never in argv) with mode 0600.
-  Process {
-    id: saveKeyProc
-    property string payload: ""
-    command: ["bash", "-c", 'umask 077; mkdir -p "$1"; cat > "$1/api_key" && chmod 600 "$1/api_key"', "sh", service.configDir]
-    stdinEnabled: true
-    onStarted: {
-      if (stdinEnabled) {
-        write(payload)
-        payload = ""
-        stdinEnabled = false
-      }
-    }
-    onExited: function(exitCode) {
-      if (exitCode === 0) {
-        service.hasApiKey = true
-        service.keyJustSaved = true
-        keySavedTimer.restart()
-        keyFileView.reload()
-        service.probeStatus()
-      }
-    }
-  }
-
-  Process {
-    id: clearKeyProc
-    command: ["rm", "-f", service.configDir + "/api_key"]
-    onExited: {
-      service.hasApiKey = Boolean(Quickshell.env("MISTRAL_API_KEY"))
-      service.keyJustSaved = false
-      keyFileView.reload()
-      service.probeStatus()
     }
   }
 
@@ -371,20 +310,6 @@ Item {
     if (refreshAfter) configRefreshSoon.restart()
   }
 
-  function saveApiKey(rawKey) {
-    var trimmed = String(rawKey || "").replace(/\s+/g, "")
-    if (trimmed.length === 0 || saveKeyProc.running) return false
-    saveKeyProc.payload = trimmed + "\n"
-    saveKeyProc.stdinEnabled = true
-    saveKeyProc.running = true
-    return true
-  }
-
-  function clearApiKey() {
-    if (clearKeyProc.running) return
-    clearKeyProc.running = true
-  }
-
   function previewOverlay() {
     dictationOverlay.startPreview()
   }
@@ -398,7 +323,6 @@ Item {
   function emergencyStop() { dictationOverlay.stopPreview(); exec(["omarchy-dictation-cornerstone", "panic"], true) }
   function retryLast() { exec(["omarchy-dictation-cornerstone", "retry"], true) }
   function copyLast() { if (lastText.length > 0) exec(["omarchy-dictation-cornerstone", "copy-last"], false) }
-  function openKeyFile() { exec(["xdg-open", configDir + "/api_key"], false) }
   function openConfig() { exec(["xdg-open", configDir + "/config.json"], false) }
   function openLog() {
     exec(["omarchy-launch-tui", "sh", "-c", 'less +G "$1"', "sh", stateDir + "/last.log"], false)
